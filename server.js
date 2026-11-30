@@ -2544,22 +2544,34 @@ app.get("/api/comportamiento", async (req, res) => {
 
 app.post("/api/fundacion", async (req, res) => {
   if (!(await exigirFundacion(req, res))) return;
-  if (!process.env.NEQUI_API_URL || !process.env.NEQUI_API_KEY) {
-    return res.status(503).json({ error: "Render no tiene configurada la conexión con la API del bot." });
-  }
+  const body = req.body || {};
+  const accion = String(body.accion || "");
+  const adminId = req.session.usuario.id;
+  const adminTag = req.session.usuario.username;
   try {
-    const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-    const respuesta = await fetch(`${baseApi}/api/fundacion/${req.session.usuario.id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Nequi-Key": process.env.NEQUI_API_KEY },
-      body: JSON.stringify({ ...req.body, adminId: req.session.usuario.id, adminTag: req.session.usuario.username }),
-      signal: AbortSignal.timeout(10000),
-    });
-    const datos = await respuesta.json();
-    return res.status(respuesta.status).json(datos);
+    let datos;
+    if (accion === "add_money" || accion === "remove_money") {
+      const monto = Number(body.monto);
+      if (!/^\d{10,25}$/.test(String(body.discordId || ""))) return res.status(400).json({ error: "Ciudadano inválido." });
+      if (!Number.isInteger(monto) || monto <= 0) return res.status(400).json({ error: "Monto inválido." });
+      datos = accion === "add_money"
+        ? await raw.addMoney(body.discordId, body.tipoDinero, monto)
+        : await raw.removeMoney(body.discordId, body.tipoDinero, monto);
+    } else if (accion === "add_nota") {
+      datos = await raw.addNota(body.discordId, String(body.contenido || ""), adminId, adminTag);
+    } else if (accion === "add_sancion") {
+      datos = await raw.addSancion(body.discordId, String(body.motivo || ""), adminId, adminTag);
+    } else if (accion === "add_item") {
+      datos = await raw.addItem({ ...body, adminId, adminTag });
+    } else if (accion === "add_trabajo") {
+      datos = await raw.addTrabajo({ ...body, adminId, adminTag });
+    } else {
+      return res.status(400).json({ error: "Acción de Fundación no reconocida." });
+    }
+    return res.json({ correcto: true, origen: "mysql", ...datos });
   } catch (error) {
     console.error("[API FUNDACION]", error.message);
-    return res.status(500).json({ error: "No se pudo completar la operación de Fundación." });
+    return res.status(error.statusCode || 500).json({ error: error.message || "No se pudo completar la operación de Fundación." });
   }
 });
 
@@ -2577,15 +2589,10 @@ app.get("/api/fundacion/catalogo", async (req, res) => {
 app.delete("/api/fundacion/catalogo/:productoId", async (req, res) => {
   if (!(await exigirFundacion(req, res))) return;
   try {
-    const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-    const respuesta = await fetch(`${baseApi}/api/fundacion/${req.session.usuario.id}/${encodeURIComponent(req.params.productoId)}`, {
-      method: "DELETE",
-      headers: { "X-Nequi-Key": process.env.NEQUI_API_KEY },
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.status(respuesta.status).json(await respuesta.json());
+    const datos = await raw.deleteItem(req.params.productoId);
+    return res.json({ correcto: true, origen: "mysql", ...datos });
   } catch (error) {
-    return res.status(500).json({ error: "No se pudo eliminar el objeto." });
+    return res.status(500).json({ error: "No se pudo eliminar el objeto de MySQL." });
   }
 });
 
@@ -2603,16 +2610,14 @@ app.get("/api/fundacion/comportamiento/:discordId", async (req, res) => {
 app.delete("/api/fundacion/comportamiento/:discordId/:tipo/:indice", async (req, res) => {
   if (!(await exigirFundacion(req, res))) return;
   try {
-    const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-    const respuesta = await fetch(`${baseApi}/api/fundacion/${req.session.usuario.id}/comportamiento/${encodeURIComponent(req.params.discordId)}/${encodeURIComponent(req.params.tipo)}/${encodeURIComponent(req.params.indice)}`, {
-      method: "DELETE",
-      headers: { "X-Nequi-Key": process.env.NEQUI_API_KEY },
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.status(respuesta.status).json(await respuesta.json());
+    const { discordId, tipo, indice } = req.params;
+    const datos = tipo === "sanciones"
+      ? await raw.deleteSancion(discordId, indice)
+      : await raw.deleteNota(discordId, indice);
+    return res.json({ correcto: true, origen: "mysql", ...datos });
   } catch (error) {
     console.error("[API CANCELAR COMPORTAMIENTO]", error.message);
-    return res.status(500).json({ error: "No se pudo cancelar el registro." });
+    return res.status(500).json({ error: "No se pudo cancelar el registro en MySQL." });
   }
 });
 
@@ -2630,16 +2635,11 @@ app.get("/api/fundacion/trabajos", async (req, res) => {
 app.delete("/api/fundacion/trabajos/:trabajoId", async (req, res) => {
   if (!(await exigirFundacion(req, res))) return;
   try {
-    const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-    const respuesta = await fetch(`${baseApi}/api/fundacion/${req.session.usuario.id}/trabajo/${encodeURIComponent(req.params.trabajoId)}`, {
-      method: "DELETE",
-      headers: { "X-Nequi-Key": process.env.NEQUI_API_KEY },
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.status(respuesta.status).json(await respuesta.json());
+    const datos = await raw.deleteTrabajo(req.params.trabajoId);
+    return res.json({ correcto: true, origen: "mysql", ...datos });
   } catch (error) {
     console.error("[API ELIMINAR TRABAJO]", error.message);
-    return res.status(500).json({ error: "No se pudo eliminar el trabajo." });
+    return res.status(500).json({ error: "No se pudo eliminar el trabajo de MySQL." });
   }
 });
 
