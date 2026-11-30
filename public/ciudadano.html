@@ -5875,23 +5875,50 @@ function abrirModalNuevo() {
 $("#w-btn-nuevo").addEventListener("click", abrirModalNuevo);
 $("#w-cerrar-nuevo").addEventListener("click", () => { $("#w-modal").hidden = true; });
 $("#w-modal").addEventListener("click", (e) => { if (e.target.id === "w-modal") $("#w-modal").hidden = true; });
-$("#w-crear-chat").addEventListener("click", () => {
+$("#w-crear-chat").addEventListener("click", async () => {
+  const aviso = $("#w-aviso-nuevo");
+  const boton = $("#w-crear-chat");
   const n = normalizarNumero($("#w-nuevo-numero").value);
   if (!numeroValido(n)) {
-    $("#w-aviso-nuevo").textContent = "Escribe un número celular colombiano válido: 10 dígitos que empiezan por 3.";
+    aviso.textContent = "Escribe un número celular colombiano válido: 10 dígitos que empiezan por 3.";
     return;
   }
   if (estado.cuenta && n === estado.cuenta.numero) {
-    $("#w-aviso-nuevo").textContent = "Ese número es el tuyo: escribe el de otra persona.";
+    aviso.textContent = "Ese número es el tuyo: escribe el de otra persona.";
     return;
   }
+
+  // Verificar en MySQL que el número esté registrado antes de crear el chat.
+  aviso.textContent = "Verificando número en la base de datos...";
+  boton.disabled = true;
+  let registrado = false;
+  let cuentaRemota = null;
+  try {
+    const r = await fetch("/api/whatsapp?verificar=" + encodeURIComponent(n), { credentials: "include" });
+    if (r.ok) {
+      const d = await r.json();
+      registrado = Boolean(d.registrado);
+      cuentaRemota = d.cuenta || null;
+    }
+  } catch (e) {
+    aviso.textContent = "No se pudo verificar el número. Inténtalo de nuevo.";
+    boton.disabled = false;
+    return;
+  }
+  boton.disabled = false;
+
+  if (!registrado) {
+    aviso.textContent = "❌ Ese número no está registrado en Medellín RP. Pídele a la persona que cree su WhatsApp primero.";
+    return;
+  }
+
   let c = estado.chats.find((x) => soloDigitos(x.numero) === n);
   if (!c) {
     c = {
       id: "c" + Date.now() + Math.random().toString(36).slice(2, 6),
       numero: n,
-      nombre: $("#w-nuevo-nombre").value.trim() || "Sin nombre (" + formatear(n) + ")",
-      foto: "",
+      nombre: cuentaRemota?.nombre || $("#w-nuevo-nombre").value.trim() || "Sin nombre (" + formatear(n) + ")",
+      foto: cuentaRemota?.foto || "",
       mensajes: [],
       creado: Date.now(),
     };
@@ -5899,6 +5926,7 @@ $("#w-crear-chat").addEventListener("click", () => {
     guardar();
     toast("Chat creado con " + c.nombre);
   }
+  aviso.textContent = "";
   $("#w-modal").hidden = true;
   abrirChat(c.id);
   setTimeout(() => $("#w-msg").focus(), 150);
