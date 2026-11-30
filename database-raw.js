@@ -79,6 +79,94 @@ async function usuarios() {
   }));
 }
 
+// --- ESCRITURA ---
+
+async function addMoney(discordId, tipoDinero, monto) {
+  const columna = tipoDinero === "banco" ? "banco" : "billetera";
+  await pool.execute(
+    `INSERT INTO saldos (discord_id, billetera, banco, actualizado_en)
+     VALUES (?, ?, ?, NOW())
+     ON DUPLICATE KEY UPDATE ${columna} = ${columna} + VALUES(${columna}), actualizado_en = NOW()`,
+    [String(discordId), columna === "billetera" ? monto : 0, columna === "banco" ? monto : 0],
+  );
+  return { correcto: true, mensaje: "Dinero agregado en MySQL." };
+}
+
+async function removeMoney(discordId, tipoDinero, monto) {
+  const columna = tipoDinero === "banco" ? "banco" : "billetera";
+  const [filas] = await pool.execute(`SELECT ${columna} AS valor FROM saldos WHERE discord_id = ?`, [String(discordId)]);
+  const actual = Number(filas[0]?.valor || 0);
+  if (actual < monto) throw Object.assign(new Error("No hay suficiente dinero."), { statusCode: 400 });
+  await pool.execute(
+    `UPDATE saldos SET ${columna} = ${columna} - ?, actualizado_en = NOW() WHERE discord_id = ?`,
+    [monto, String(discordId)],
+  );
+  return { correcto: true, mensaje: "Dinero retirado en MySQL." };
+}
+
+async function addNota(discordId, contenido, autorId, autorTag) {
+  const fecha = new Date();
+  const payload = { contenido, autorId, autorTag, fecha: fecha.toISOString() };
+  await pool.execute(
+    "INSERT INTO comportamiento_notas (discord_id, contenido, autor_id, autor_tag, fecha, payload) VALUES (?, ?, ?, ?, ?, ?)",
+    [String(discordId), contenido, String(autorId || ""), String(autorTag || ""), fecha, JSON.stringify(payload)],
+  );
+  return { correcto: true };
+}
+
+async function addSancion(discordId, motivo, autorId, autorTag) {
+  const fecha = new Date();
+  const payload = { motivo, autorId, autorTag, fecha: fecha.toISOString() };
+  await pool.execute(
+    "INSERT INTO comportamiento_sanciones (discord_id, motivo, autor_id, autor_tag, fecha, payload) VALUES (?, ?, ?, ?, ?, ?)",
+    [String(discordId), motivo, String(autorId || ""), String(autorTag || ""), fecha, JSON.stringify(payload)],
+  );
+  return { correcto: true };
+}
+
+async function addItem(datos) {
+  const id = `${Date.now()}-${datos.adminId || "admin"}`;
+  const payload = { ...datos, id, creadoEn: new Date().toISOString() };
+  await pool.execute(
+    "INSERT INTO tienda (producto_id, nombre, descripcion, precio, emoji, tipo, payload) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [id, datos.nombre || "Objeto", datos.descripcion || null, Number(datos.precio) || 0, datos.emoji || "🎁", datos.tipo || "otro", JSON.stringify(payload)],
+  );
+  return { correcto: true, id };
+}
+
+async function addTrabajo(datos) {
+  const payload = { ...datos, ultimaEjecucion: Date.now() };
+  await pool.execute(
+    "INSERT INTO bot_trabajos (rol_id, rol_nombre, pago, tiempo, unidad, ultima_ejecucion, payload) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE rol_nombre=VALUES(rol_nombre), pago=VALUES(pago), tiempo=VALUES(tiempo), unidad=VALUES(unidad), payload=VALUES(payload)",
+    [String(datos.rolId), datos.rolNombre || "Trabajo", Number(datos.pago) || 0, Number(datos.tiempo) || 0, datos.unidad || "horas", payload.ultimaEjecucion, JSON.stringify(payload)],
+  );
+  return { correcto: true };
+}
+
+async function deleteItem(id) {
+  await pool.execute("DELETE FROM tienda WHERE producto_id = ?", [id]);
+  return { correcto: true };
+}
+
+async function deleteNota(discordId, indice) {
+  const [filas] = await pool.execute("SELECT id FROM comportamiento_notas WHERE discord_id = ? ORDER BY id DESC", [String(discordId)]);
+  if (!filas[Number(indice)]) return { correcto: false };
+  await pool.execute("DELETE FROM comportamiento_notas WHERE id = ?", [filas[Number(indice)].id]);
+  return { correcto: true };
+}
+
+async function deleteSancion(discordId, indice) {
+  const [filas] = await pool.execute("SELECT id FROM comportamiento_sanciones WHERE discord_id = ? ORDER BY id DESC", [String(discordId)]);
+  if (!filas[Number(indice)]) return { correcto: false };
+  await pool.execute("DELETE FROM comportamiento_sanciones WHERE id = ?", [filas[Number(indice)].id]);
+  return { correcto: true };
+}
+
+async function deleteTrabajo(id) {
+  await pool.execute("DELETE FROM bot_trabajos WHERE rol_id = ?", [String(id)]);
+  return { correcto: true };
+}
+
 module.exports = {
   catalogo,
   comportamiento,
@@ -87,4 +175,14 @@ module.exports = {
   encuesta,
   alertas,
   usuarios,
+  addMoney,
+  removeMoney,
+  addNota,
+  addSancion,
+  addItem,
+  addTrabajo,
+  deleteItem,
+  deleteNota,
+  deleteSancion,
+  deleteTrabajo,
 };
