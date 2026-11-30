@@ -2203,8 +2203,34 @@ client.once(Events.ClientReady, async (c) => {
   await dataStore.iniciar().catch((error) =>
     console.error("[DATA-STORE] No se pudo cargar la caché:", error.message),
   );
-  // Vigiar cambios que la web haga en MySQL y reflejarlos en la caché del bot.
-  dataStore.iniciarWatcher(3000);
+  // Vigilar cambios que la web haga en MySQL y reflejarlos en la caché del bot.
+  // Si el data-store desplegado es viejo (no trae iniciarWatcher), se instala
+  // aquí mismo para no depender de ese archivo.
+  if (typeof dataStore.iniciarWatcher === "function") {
+    dataStore.iniciarWatcher(3000);
+  } else {
+    console.log("[DATA-STORE] ⚠️ data-store viejo: instalando watcher de emergencia.");
+    setInterval(async () => {
+      try {
+        const { pool: sql } = require("./database/mysql");
+        const [filas] = await sql.execute("SELECT archivo, contenido FROM bot_data_archivos");
+        for (const fila of filas) {
+          const nombre = String(fila.archivo);
+          const remoto = typeof fila.contenido === "string"
+            ? JSON.parse(fila.contenido)
+            : fila.contenido;
+          if (JSON.stringify(remoto) !== JSON.stringify(dataStore.get(nombre, null))) {
+            if (typeof dataStore.setCache === "function") dataStore.setCache(nombre, remoto);
+            else dataStore.set(nombre, remoto); // viejo: escribe de vuelta (idempotente)
+            console.log(`[DATA-STORE] 🔄 Cambio remoto aplicado: ${nombre}`);
+          }
+        }
+      } catch (error) {
+        // se reintenta en el próximo ciclo
+      }
+    }, 3000);
+    console.log("[DATA-STORE] 👁️ Watcher de emergencia iniciado (cada 3000 ms).");
+  }
   // Seed único: si MySQL no tiene un archivo, lo toma de data/ una sola vez.
   for (const nombre of ARCHIVOS_DATA) await dataStore.sembrarSiFalta(nombre).catch(() => {});
 
