@@ -1,11 +1,18 @@
 /**
- * Acceso directo a MySQL para los paneles de Fundación y Staff.
- * Los JSON del bot ya están sincronizados en estas tablas, así que la web
- * no depende de NEQUI_API_URL para mostrar los datos.
+ * PUENTE WEB <-> BOT (MySQL)
+ * ---------------------------------------------------------------
+ * El bot migró TODO su data/*.json a la tabla `bot_data_archivos`.
+ * Su fuente de verdad son los JSON guardados ahí (saldo.json,
+ * comportamiento.json, tienda.json, trabajos.json, usuarios.json...).
+ *
+ * Este módulo lee y escribe ESOS MISMOS JSON para que lo que hagas
+ * en la web se vea en Discord y viceversa. Las tablas específicas
+ * (saldos, tienda, comportamiento_notas...) se mantienen sincronizadas
+ * como espejo, pero la fuente es bot_data_archivos.
  */
 const { pool } = require("./db");
 
-function obj(valor, fallback = {}) {
+function parse(valor, fallback) {
   if (valor === null || valor === undefined) return fallback;
   if (typeof valor === "string") {
     try { return JSON.parse(valor); } catch { return fallback; }
@@ -13,176 +20,240 @@ function obj(valor, fallback = {}) {
   return valor;
 }
 
-// Tienda + inventario -> /api/fundacion/catalogo
+async function leer(archivo, fallback) {
+  const [filas] = await pool.execute(
+    "SELECT contenido FROM bot_data_archivos WHERE archivo = ?",
+    [archivo],
+  );
+  if (!filas.length) return fallback;
+  return parse(filas[0].contenido, fallback);
+}
+
+async function escribir(archivo, datos) {
+  await pool.execute(
+    `INSERT INTO bot_data_archivos (archivo, contenido, registros)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE contenido = VALUES(contenido),
+                            registros = VALUES(registros),
+                            actualizado_en = CURRENT_TIMESTAMP`,
+    [
+      archivo,
+      JSON.stringify(datos),
+      Array.isArray(datos) ? datos.length : (datos && typeof datos === "object" ? Object.keys(datos).length : 1),
+    ],
+  );
+}
+
+// ============ LECTURAS ============
+
 async function catalogo() {
-  const [tienda] = await pool.execute("SELECT payload FROM tienda ORDER BY producto_id");
-  const [inventario] = await pool.execute("SELECT payload FROM inventario ORDER BY discord_id, item_id");
-  return {
-    tienda: tienda.map((f) => obj(f.payload)),
-    inventario: inventario.map((f) => obj(f.payload)),
-  };
+  const tienda = await leer("tienda.json", []);
+  const inventario = await leer("inventario.json", {});
+  const tiendaArr = Array.isArray(tienda) ? tienda : Object.values(tienda || {});
+  const invArr = Array.isArray(inventario) ? inventario : Object.values(inventario || {});
+  return { tienda: tiendaArr, inventario: invArr };
 }
 
-// Comportamiento -> /api/fundacion/comportamiento/:discordId
 async function comportamiento(discordId) {
-  const [notas] = await pool.execute(
-    "SELECT payload FROM comportamiento_notas WHERE discord_id = ? ORDER BY id DESC",
-    [discordId],
-  );
-  const [sanciones] = await pool.execute(
-    "SELECT payload FROM comportamiento_sanciones WHERE discord_id = ? ORDER BY id DESC",
-    [discordId],
-  );
-  return {
-    notas: notas.map((f) => obj(f.payload)),
-    sanciones: sanciones.map((f) => obj(f.payload)),
-  };
+  const datos = await leer("comportamiento.json", {});
+  const registro = datos[String(discordId)] || {};
+  const notas = Array.isArray(registro.notas) ? registro.notas : [];
+  const sanciones = Array.isArray(registro.sanciones) ? registro.sanciones : [];
+  return { notas, sanciones };
 }
 
-// Trabajos -> /api/fundacion/trabajos
 async function trabajos() {
-  const [filas] = await pool.execute("SELECT payload FROM bot_trabajos ORDER BY rol_id");
-  return filas.map((f) => obj(f.payload));
+  const datos = await leer("trabajos.json", []);
+  return Array.isArray(datos) ? datos : Object.values(datos || {});
 }
 
-// Encuestas -> /api/fundacion/encuestas
 async function encuestas() {
-  const [filas] = await pool.execute("SELECT payload FROM bot_encuestas ORDER BY actualizado_en DESC");
-  return filas.map((f) => obj(f.payload));
+  const datos = await leer("encuestas.json", { encuestas: [] });
+  return Array.isArray(datos?.encuestas) ? datos.encuestas : [];
 }
 
 async function encuesta(id) {
-  const [filas] = await pool.execute("SELECT payload FROM bot_encuestas WHERE id = ? LIMIT 1", [id]);
-  return filas.length ? obj(filas[0].payload) : null;
+  const todas = await encuestas();
+  return todas.find((e) => String(e.id) === String(id)) || null;
 }
 
-// Alertas -> /api/alertas/:id
 async function alertas(usuarioId) {
-  const [filas] = await pool.execute(
-    "SELECT payload FROM bot_alertas WHERE usuario_id = ? ORDER BY id DESC",
-    [String(usuarioId)],
-  );
-  return filas.map((f) => obj(f.payload));
+  const datos = await leer("alertas.json", []);
+  const arr = Array.isArray(datos) ? datos : Object.values(datos || {});
+  return arr.filter((a) => String(a.usuarioId) === String(usuarioId));
 }
 
-// Usuarios (ciudadanos registrados) -> /api/policial/usuarios y fundacion
 async function usuarios() {
-  const [filas] = await pool.execute(
-    "SELECT discord_id, nombre, nombres, apellidos, nuip, roblox_name FROM usuarios ORDER BY nombre",
-  );
-  return filas.map((f) => ({
-    id: String(f.discord_id),
-    discordId: String(f.discord_id),
-    nombre: f.nombre || `${f.nombres || ""} ${f.apellidos || ""}`.trim() || "Sin nombre",
-    username: f.roblox_name || "",
-    nuip: f.nuip,
+  const datos = await leer("usuarios.json", {});
+  return Object.entries(datos || {}).map(([id, u]) => ({
+    id: String(id),
+    discordId: String(u?.discordId || id),
+    nombre: String(u?.nombres || "") + " " + String(u?.apellidos || "").trim() || "Sin nombre",
+    username: u?.robloxName || "",
+    nuip: u?.nuip,
   }));
 }
 
-// --- ESCRITURA ---
+async function saldo(discordId) {
+  const datos = await leer("saldo.json", []);
+  const arr = Array.isArray(datos) ? datos : Object.values(datos || {});
+  return arr.find((s) => String(s?.discordId) === String(discordId)) || null;
+}
 
-async function addMoney(discordId, tipoDinero, monto) {
+// ============ ESCRITURAS (escriben el JSON que lee el bot) ============
+
+async function actualizarSaldo(discordId, tipoDinero, delta) {
+  const datos = await leer("saldo.json", []);
+  const arr = Array.isArray(datos) ? datos : Object.values(datos || {});
+  let fila = arr.find((s) => String(s?.discordId) === String(discordId));
+  if (!fila) {
+    fila = { discordId: String(discordId), billetera: 0, banco: 0, actualizadoEn: new Date().toISOString() };
+    arr.push(fila);
+  }
   const columna = tipoDinero === "banco" ? "banco" : "billetera";
+  const actual = Number(fila[columna] || 0);
+  const nuevo = actual + delta;
+  if (nuevo < 0) throw Object.assign(new Error("No hay suficiente dinero."), { statusCode: 400 });
+  fila[columna] = nuevo;
+  fila.actualizadoEn = new Date().toISOString();
+  await escribir("saldo.json", arr);
+
+  // Espejo en tabla saldos
   await pool.execute(
     `INSERT INTO saldos (discord_id, billetera, banco, actualizado_en)
      VALUES (?, ?, ?, NOW())
-     ON DUPLICATE KEY UPDATE ${columna} = ${columna} + VALUES(${columna}), actualizado_en = NOW()`,
-    [String(discordId), columna === "billetera" ? monto : 0, columna === "banco" ? monto : 0],
+     ON DUPLICATE KEY UPDATE billetera=VALUES(billetera), banco=VALUES(banco), actualizado_en=NOW()`,
+    [String(discordId), Number(fila.billetera || 0), Number(fila.banco || 0)],
   );
-  return { correcto: true, mensaje: "Dinero agregado en MySQL." };
+  return { correcto: true, billetera: fila.billetera, banco: fila.banco };
 }
 
+async function addMoney(discordId, tipoDinero, monto) {
+  return actualizarSaldo(discordId, tipoDinero, Math.abs(Number(monto)));
+}
 async function removeMoney(discordId, tipoDinero, monto) {
-  const columna = tipoDinero === "banco" ? "banco" : "billetera";
-  const [filas] = await pool.execute(`SELECT ${columna} AS valor FROM saldos WHERE discord_id = ?`, [String(discordId)]);
-  const actual = Number(filas[0]?.valor || 0);
-  if (actual < monto) throw Object.assign(new Error("No hay suficiente dinero."), { statusCode: 400 });
-  await pool.execute(
-    `UPDATE saldos SET ${columna} = ${columna} - ?, actualizado_en = NOW() WHERE discord_id = ?`,
-    [monto, String(discordId)],
-  );
-  return { correcto: true, mensaje: "Dinero retirado en MySQL." };
+  return actualizarSaldo(discordId, tipoDinero, -Math.abs(Number(monto)));
 }
 
 async function addNota(discordId, contenido, autorId, autorTag) {
-  const fecha = new Date();
-  const payload = { contenido, autorId, autorTag, fecha: fecha.toISOString() };
+  const datos = await leer("comportamiento.json", {});
+  const id = String(discordId);
+  if (!datos[id]) datos[id] = {};
+  if (!Array.isArray(datos[id].notas)) datos[id].notas = [];
+  datos[id].notas.push({
+    contenido: String(contenido || ""),
+    autorId: String(autorId || ""),
+    autorTag: String(autorTag || ""),
+    fecha: new Date().toISOString(),
+  });
+  await escribir("comportamiento.json", datos);
   await pool.execute(
     "INSERT INTO comportamiento_notas (discord_id, contenido, autor_id, autor_tag, fecha, payload) VALUES (?, ?, ?, ?, ?, ?)",
-    [String(discordId), contenido, String(autorId || ""), String(autorTag || ""), fecha, JSON.stringify(payload)],
+    [id, contenido, String(autorId || ""), String(autorTag || ""), new Date(), JSON.stringify(datos[id].notas.at(-1))],
   );
   return { correcto: true };
 }
 
 async function addSancion(discordId, motivo, autorId, autorTag) {
-  const fecha = new Date();
-  const payload = { motivo, autorId, autorTag, fecha: fecha.toISOString() };
+  const datos = await leer("comportamiento.json", {});
+  const id = String(discordId);
+  if (!datos[id]) datos[id] = {};
+  if (!Array.isArray(datos[id].sanciones)) datos[id].sanciones = [];
+  datos[id].sanciones.push({
+    motivo: String(motivo || ""),
+    autorId: String(autorId || ""),
+    autorTag: String(autorTag || ""),
+    fecha: new Date().toISOString(),
+  });
+  await escribir("comportamiento.json", datos);
   await pool.execute(
     "INSERT INTO comportamiento_sanciones (discord_id, motivo, autor_id, autor_tag, fecha, payload) VALUES (?, ?, ?, ?, ?, ?)",
-    [String(discordId), motivo, String(autorId || ""), String(autorTag || ""), fecha, JSON.stringify(payload)],
+    [id, motivo, String(autorId || ""), String(autorTag || ""), new Date(), JSON.stringify(datos[id].sanciones.at(-1))],
   );
   return { correcto: true };
 }
 
 async function addItem(datos) {
+  const arr = await leer("tienda.json", []);
   const id = `${Date.now()}-${datos.adminId || "admin"}`;
-  const payload = { ...datos, id, creadoEn: new Date().toISOString() };
+  const item = {
+    id,
+    nombre: datos.nombre || "Objeto",
+    precio: Number(datos.precio) || 0,
+    emoji: datos.emoji || "🎁",
+    descripcion: datos.descripcion || "",
+    tipo: datos.tipo || "otro",
+    creadoPor: String(datos.adminId || ""),
+    creadoEn: new Date().toISOString(),
+  };
+  arr.push(item);
+  await escribir("tienda.json", arr);
   await pool.execute(
     "INSERT INTO tienda (producto_id, nombre, descripcion, precio, emoji, tipo, payload) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    [id, datos.nombre || "Objeto", datos.descripcion || null, Number(datos.precio) || 0, datos.emoji || "🎁", datos.tipo || "otro", JSON.stringify(payload)],
+    [id, item.nombre, item.descripcion, item.precio, item.emoji, item.tipo, JSON.stringify(item)],
   );
   return { correcto: true, id };
 }
 
 async function addTrabajo(datos) {
-  const payload = { ...datos, ultimaEjecucion: Date.now() };
+  const arr = await leer("trabajos.json", []);
+  const trabajo = {
+    rolId: String(datos.rolId),
+    rolNombre: datos.rolNombre || "Trabajo",
+    pago: Number(datos.pago) || 0,
+    tiempo: Number(datos.tiempo) || 0,
+    unidad: datos.unidad || "horas",
+    ultimaEjecucion: Date.now(),
+  };
+  const idx = arr.findIndex((t) => String(t?.rolId) === trabajo.rolId);
+  if (idx >= 0) arr[idx] = trabajo; else arr.push(trabajo);
+  await escribir("trabajos.json", arr);
   await pool.execute(
     "INSERT INTO bot_trabajos (rol_id, rol_nombre, pago, tiempo, unidad, ultima_ejecucion, payload) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE rol_nombre=VALUES(rol_nombre), pago=VALUES(pago), tiempo=VALUES(tiempo), unidad=VALUES(unidad), payload=VALUES(payload)",
-    [String(datos.rolId), datos.rolNombre || "Trabajo", Number(datos.pago) || 0, Number(datos.tiempo) || 0, datos.unidad || "horas", payload.ultimaEjecucion, JSON.stringify(payload)],
+    [trabajo.rolId, trabajo.rolNombre, trabajo.pago, trabajo.tiempo, trabajo.unidad, trabajo.ultimaEjecucion, JSON.stringify(trabajo)],
   );
   return { correcto: true };
 }
 
 async function deleteItem(id) {
+  const arr = await leer("tienda.json", []);
+  const nuevo = arr.filter((x) => String(x?.id) !== String(id));
+  await escribir("tienda.json", nuevo);
   await pool.execute("DELETE FROM tienda WHERE producto_id = ?", [id]);
   return { correcto: true };
 }
 
 async function deleteNota(discordId, indice) {
-  const [filas] = await pool.execute("SELECT id FROM comportamiento_notas WHERE discord_id = ? ORDER BY id DESC", [String(discordId)]);
-  if (!filas[Number(indice)]) return { correcto: false };
-  await pool.execute("DELETE FROM comportamiento_notas WHERE id = ?", [filas[Number(indice)].id]);
+  const datos = await leer("comportamiento.json", {});
+  const id = String(discordId);
+  const arr = datos[id]?.notas || [];
+  if (!arr[Number(indice)]) return { correcto: false };
+  arr.splice(Number(indice), 1);
+  await escribir("comportamiento.json", datos);
   return { correcto: true };
 }
 
 async function deleteSancion(discordId, indice) {
-  const [filas] = await pool.execute("SELECT id FROM comportamiento_sanciones WHERE discord_id = ? ORDER BY id DESC", [String(discordId)]);
-  if (!filas[Number(indice)]) return { correcto: false };
-  await pool.execute("DELETE FROM comportamiento_sanciones WHERE id = ?", [filas[Number(indice)].id]);
+  const datos = await leer("comportamiento.json", {});
+  const id = String(discordId);
+  const arr = datos[id]?.sanciones || [];
+  if (!arr[Number(indice)]) return { correcto: false };
+  arr.splice(Number(indice), 1);
+  await escribir("comportamiento.json", datos);
   return { correcto: true };
 }
 
 async function deleteTrabajo(id) {
+  const arr = await leer("trabajos.json", []);
+  const nuevo = arr.filter((t) => String(t?.rolId) !== String(id));
+  await escribir("trabajos.json", nuevo);
   await pool.execute("DELETE FROM bot_trabajos WHERE rol_id = ?", [String(id)]);
   return { correcto: true };
 }
 
 module.exports = {
-  catalogo,
-  comportamiento,
-  trabajos,
-  encuestas,
-  encuesta,
-  alertas,
-  usuarios,
-  addMoney,
-  removeMoney,
-  addNota,
-  addSancion,
-  addItem,
-  addTrabajo,
-  deleteItem,
-  deleteNota,
-  deleteSancion,
-  deleteTrabajo,
+  leer, escribir,
+  catalogo, comportamiento, trabajos, encuestas, encuesta, alertas, usuarios, saldo,
+  addMoney, removeMoney, addNota, addSancion, addItem, addTrabajo,
+  deleteItem, deleteNota, deleteSancion, deleteTrabajo,
 };
