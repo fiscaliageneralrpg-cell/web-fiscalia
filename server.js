@@ -5,6 +5,7 @@ const fs = require("node:fs");
 require("dotenv").config();
 
 const { pool, probarConexion, buscarUsuarioPorDiscord } = require("./db");
+const raw = require("./database-raw");
 
 const CANAL_PUBLICACION_ENCUESTAS = process.env.CANAL_PUBLICACION_ENCUESTAS || "1507918744645668975";
 const CANAL_LOG_TWITTER = process.env.CANAL_LOG_TWITTER || "1539432339413799042";
@@ -2554,11 +2555,11 @@ app.post("/api/fundacion", async (req, res) => {
 app.get("/api/fundacion/catalogo", async (req, res) => {
   if (!(await exigirFundacion(req, res))) return;
   try {
-    const resultado = await solicitarApiTienda(req, "GET");
-    return res.status(resultado.estado).json({ correcto: resultado.estado >= 200 && resultado.estado < 300, tienda: resultado.datos.tienda || [], inventario: resultado.datos.inventario || [], error: resultado.datos.error });
+    const datos = await raw.catalogo();
+    return res.json({ correcto: true, origen: "mysql", ...datos });
   } catch (error) {
     console.error("[API FUNDACION CATALOGO]", error.message);
-    return res.status(error.statusCode || 500).json({ error: error.message || "No se pudo cargar la tienda." });
+    return res.status(500).json({ error: "No se pudo cargar la tienda desde MySQL." });
   }
 });
 
@@ -2580,14 +2581,11 @@ app.delete("/api/fundacion/catalogo/:productoId", async (req, res) => {
 app.get("/api/fundacion/comportamiento/:discordId", async (req, res) => {
   if (!(await exigirFundacion(req, res))) return;
   try {
-    const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-    const respuesta = await fetch(`${baseApi}/api/fundacion/${req.session.usuario.id}?vista=comportamiento&discordId=${encodeURIComponent(req.params.discordId)}`, {
-      headers: { "X-Nequi-Key": process.env.NEQUI_API_KEY },
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.status(respuesta.status).json(await respuesta.json());
+    const datos = await raw.comportamiento(req.params.discordId);
+    return res.json({ correcto: true, origen: "mysql", ...datos });
   } catch (error) {
-    return res.status(500).json({ error: "No se pudo cargar el comportamiento." });
+    console.error("[API COMPORTAMIENTO]", error.message);
+    return res.status(500).json({ error: "No se pudo cargar el comportamiento desde MySQL." });
   }
 });
 
@@ -2610,15 +2608,11 @@ app.delete("/api/fundacion/comportamiento/:discordId/:tipo/:indice", async (req,
 app.get("/api/fundacion/trabajos", async (req, res) => {
   if (!(await exigirFundacion(req, res))) return;
   try {
-    const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-    const respuesta = await fetch(`${baseApi}/api/fundacion/${req.session.usuario.id}?vista=trabajos`, {
-      headers: { "X-Nequi-Key": process.env.NEQUI_API_KEY },
-      signal: AbortSignal.timeout(8000),
-    });
-    return res.status(respuesta.status).json(await respuesta.json());
+    const trabajos = await raw.trabajos();
+    return res.json({ correcto: true, origen: "mysql", trabajos });
   } catch (error) {
     console.error("[API TRABAJOS]", error.message);
-    return res.status(500).json({ error: "No se pudieron cargar los trabajos." });
+    return res.status(500).json({ error: "No se pudieron cargar los trabajos desde MySQL." });
   }
 });
 
@@ -3245,10 +3239,10 @@ function montarRutasEncuestas({ app, exigirSesion, exigirFundacion, logger = con
   app.get("/api/fundacion/encuestas", async (req, res) => {
     if (!(await exigirFundacion(req, res))) return;
     try {
-      const resultado = await solicitarBot(`/api/fundacion/${req.session.usuario.id}/encuestas`);
-      return res.status(resultado.status).json(resultado.datos);
+      const encuestas = await raw.encuestas();
+      return res.json({ correcto: true, origen: "mysql", encuestas });
     } catch (error) {
-      return manejarError(res, error, "FUNDACION ENCUESTAS");
+      return res.status(500).json({ error: "No se pudieron cargar las encuestas desde MySQL." });
     }
   });
 
@@ -3295,10 +3289,11 @@ function montarRutasEncuestas({ app, exigirSesion, exigirFundacion, logger = con
   app.get("/api/fundacion/encuestas/:encuestaId", async (req, res) => {
     if (!(await exigirFundacion(req, res))) return;
     try {
-      const resultado = await solicitarBot(`/api/fundacion/${req.session.usuario.id}/encuestas/${encodeURIComponent(req.params.encuestaId)}`);
-      return res.status(resultado.status).json(resultado.datos);
+      const encuesta = await raw.encuesta(req.params.encuestaId);
+      if (!encuesta) return res.status(404).json({ error: "Encuesta no encontrada." });
+      return res.json({ correcto: true, origen: "mysql", encuesta });
     } catch (error) {
-      return manejarError(res, error, "FUNDACION DETALLE ENCUESTA");
+      return res.status(500).json({ error: "No se pudo cargar la encuesta desde MySQL." });
     }
   });
 
