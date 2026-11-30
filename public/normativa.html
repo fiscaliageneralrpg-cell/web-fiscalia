@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="Constitución y Normativa Oficial de Medellín Roleplay — ER:LC. Reglas de roleplay, identidad, zonas seguras, economía, fuerza pública y sanciones."
+    />
+    <title>Constitución y Normativa | Medellín RP</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <style>
+      :root {
+        --bg: #0a0a0a;
+        --panel: rgba(20, 20, 20, 0.78);
+        --panel-solid: #121212;
+        --line: rgba(255, 255, 255, 0.1);
+        --line-strong: rgba(255, 255, 255, 0.18);
+        --text: #ffffff;
+        --muted: #a1a1a1;
+        --accent: #d4d4d4;
+        --cyan: #74e6ff;
+        --yellow: #ffd166;
+        --green: #6ee7a8;
+        --red: #ff6b6b;
+        --orange: #ff9f43;
+        --shadow: 0 30px 100px rgba(0, 0, 0, 0.6);
+      }
+
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html { scroll-behavior: smooth; }
+
+      body {
+        min-height: 100vh;
+        color: var(--text);
+        background: var(--bg);
+        font-family: "Inter", ui-sans-serif, system-ui, -apple-system,
+          BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.7;
+        overflow-x: hidden;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -2;
+        background:
+          radial-gradient(circle at 30% 15%, rgba(255, 255, 255, 0.05), transparent 40%),
+          radial-gradient(circle at 80% 75%, rgba(116, 230, 255, 0.07), transparent 42%),
+          radial-gradient(circle at 60% 5%, rgba(255, 209, 102, 0.05), transparent 38%);
+        background-size: 200% 200%;
+        animation: fondoMover 22s ease infinite;
+      }
+
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: radial-gradient(circle at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.6) 100%);
+      }
+
+      @keyframes fondoMover {
+        0%, 100% { background-position: 0% 0%; }
+        50% { background-position: 100% 100%; }
+      }
+      @keyframes aparecer {
+        from { opacity: 0; transform: translateY(26px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes brilloTitulo {
+        0% { background-position: 200% center; }
+        100% { background-position: -200% center; }
+      }
+
+      /* ===== Header ===== */
+      .site-header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        backdrop-filter: blur(18px);
+        background: rgba(10, 10, 10, 0.82);
+        border-bottom: 1px solid var(--line);
+      }
+      .nav {
+        width: min(1180px, 92%);
+        margin: 0 auto;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 16px;
+        padding: 14px 0;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+      .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line-strong); border-radius: 10px; overflow: hidden; background: #000; }
+      .brand-mark img { width: 100%; height: 100%; object-fit: cover; }
+      .brand strong { display: block; font-size: 0.95rem; letter-spacing: 0.02em; }
+      .brand small { display: block; font-size: 0.68rem; color: var(--muted); font-weight: 500; }
+      .nav-links { display: flex; align-items: center; gap: 22px; }
+      .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.86rem; font-weight: 600; transition: color 0.2s; }
+      .nav-links a:hover { color: var(--text); }
+      .nav-cta {
+        padding: 9px 16px;
+        border: 1px solid var(--line-strong);
+        border-radius: 999px;
+        color: var(--text) !important;
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .nav-cta:hover { background: rgba(255, 255, 255, 0.12); }
+
+      .page { width: min(1180px, 92%); margin: 0 auto; padding: 48px 0 90px; }
+
+      /* ===== Portada ===== */
+      .portada {
+        position: relative;
+        border-radius: 26px;
+        overflow: hidden;
+        border: 1px solid var(--line-strong);
+        box-shadow: var(--shadow);
+        animation: aparecer 0.7s ease both;
+        margin-bottom: 46px;
+      }
+      .portada img {
+        width: 100%;
+        height: 340px;
+        object-fit: cover;
+        display: block;
+        filter: brightness(0.55) saturate(1.1);
+      }
+      .portada::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, transparent 25%, rgba(10, 10, 10, 0.95) 100%);
+        pointer-events: none;
+      }
+      .portada-contenido {
+        position: absolute;
+        inset: auto 0 0 0;
+        padding: 34px 42px;
+        z-index: 2;
+      }
+      .eyebrow {
+        display: inline-block;
+        color: var(--cyan);
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        margin-bottom: 12px;
+      }
+      .portada h1 {
+        font-size: clamp(1.9rem, 4vw, 3.1rem);
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+        background: linear-gradient(90deg, #fff, var(--cyan), var(--yellow), #fff);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        animation: brilloTitulo 9s linear infinite;
+      }
+      .portada p { color: #d6d6d6; max-width: 760px; margin-top: 12px; font-size: 0.98rem; }
+      .pie-foto {
+        position: absolute;
+        top: 16px;
+        right: 18px;
+        z-index: 2;
+        font-size: 0.68rem;
+        color: rgba(255, 255, 255, 0.7);
+        background: rgba(0, 0, 0, 0.45);
+        border: 1px solid var(--line);
+        padding: 6px 12px;
+        border-radius: 999px;
+        backdrop-filter: blur(8px);
+      }
+
+      /* ===== Aviso constitucional ===== */
+      .aviso {
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+        border: 1px solid rgba(116, 230, 255, 0.3);
+        background: linear-gradient(135deg, rgba(116, 230, 255, 0.08), rgba(255, 255, 255, 0.02));
+        border-radius: 18px;
+        padding: 22px 26px;
+        margin-bottom: 44px;
+        animation: aparecer 0.7s 0.08s ease both;
+      }
+      .aviso .icono { font-size: 1.6rem; line-height: 1; }
+      .aviso p { font-size: 0.92rem; color: #d9d9d9; }
+      .aviso strong { color: var(--cyan); }
+
+      /* ===== Layout con indice ===== */
+      .layout { display: grid; grid-template-columns: 250px 1fr; gap: 40px; align-items: start; }
+      .indice {
+        position: sticky;
+        top: 92px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        border-radius: 18px;
+        padding: 20px;
+        backdrop-filter: blur(12px);
+      }
+      .indice h2 { font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+      .indice a {
+        display: block;
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.82rem;
+        padding: 7px 10px;
+        border-radius: 9px;
+        border-left: 2px solid transparent;
+        transition: all 0.2s;
+      }
+      .indice a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); border-left-color: var(--cyan); }
+
+      .contenido { min-width: 0; }
+
+      /* ===== Modulos ===== */
+      .modulo {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        border-radius: 20px;
+        padding: 34px 38px;
+        margin-bottom: 32px;
+        backdrop-filter: blur(10px);
+        animation: aparecer 0.6s ease both;
+        scroll-margin-top: 100px;
+      }
+      .modulo-cabecera { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+      .modulo-numero {
+        width: 46px; height: 46px;
+        display: grid; place-items: center;
+        border-radius: 13px;
+        border: 1px solid rgba(116, 230, 255, 0.35);
+        background: rgba(116, 230, 255, 0.1);
+        color: var(--cyan);
+        font-weight: 900;
+        font-size: 1.05rem;
+        flex-shrink: 0;
+      }
+      .modulo-cabecera h2 { font-size: 1.35rem; letter-spacing: -0.02em; }
+      .modulo-cabecera .sub { display: block; font-size: 0.76rem; color: var(--muted); font-weight: 500; margin-top: 2px; }
+
+      .norma { margin-bottom: 26px; }
+      .norma:last-child { margin-bottom: 0; }
+      .norma h3 { font-size: 1.02rem; margin-bottom: 10px; color: #fff; display: flex; align-items: center; gap: 8px; }
+      .norma h3::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); flex-shrink: 0; }
+      .norma p { font-size: 0.92rem; color: #cfcfcf; margin-bottom: 10px; }
+      .norma ul { margin: 8px 0 10px 20px; }
+      .norma li { font-size: 0.92rem; color: #cfcfcf; margin-bottom: 6px; }
+
+      .nota {
+        border-left: 3px solid var(--cyan);
+        background: rgba(116, 230, 255, 0.06);
+        border-radius: 0 12px 12px 0;
+        padding: 14px 18px;
+        margin: 12px 0;
+        font-size: 0.9rem;
+        color: #d7eef5;
+      }
+      .nota.sancion { border-left-color: var(--red); background: rgba(255, 107, 107, 0.07); color: #ffdcdc; }
+      .nota.ejemplo { border-left-color: var(--green); background: rgba(110, 231, 168, 0.06); color: #d9f5e6; }
+      .nota.mecanica { border-left-color: var(--yellow); background: rgba(255, 209, 102, 0.06); color: #f7ecd0; }
+      .nota strong { display: block; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 4px; opacity: 0.9; }
+      .nota.sancion strong { color: var(--red); }
+      .nota.ejemplo strong { color: var(--green); }
+      .nota.mecanica strong { color: var(--yellow); }
+      .nota:not(.sancion):not(.ejemplo):not(.mecanica) strong { color: var(--cyan); }
+
+      code {
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 0.85em;
+        color: var(--yellow);
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--line);
+        padding: 1px 6px;
+        border-radius: 5px;
+      }
+
+      /* ===== Tablas ===== */
+      .tabla-wrap { overflow-x: auto; margin: 14px 0; border: 1px solid var(--line); border-radius: 14px; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 520px; }
+      thead { background: rgba(255, 255, 255, 0.05); }
+      th { text-align: left; padding: 12px 16px; color: var(--cyan); font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase; border-bottom: 1px solid var(--line-strong); white-space: nowrap; }
+      td { padding: 12px 16px; color: #cfcfcf; border-bottom: 1px solid var(--line); vertical-align: top; }
+      tbody tr:last-child td { border-bottom: none; }
+      tbody tr:hover { background: rgba(255, 255, 255, 0.025); }
+      td strong { color: #fff; }
+
+      /* ===== Imagen ilustrativa ===== */
+      .figura { margin: 18px 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; }
+      .figura img { width: 100%; max-height: 300px; object-fit: cover; display: block; filter: brightness(0.85); }
+      .figura figcaption { font-size: 0.74rem; color: var(--muted); padding: 10px 16px; background: rgba(255, 255, 255, 0.03); }
+
+      /* ===== Cierre ===== */
+      .cierre { text-align: center; color: var(--muted); font-size: 0.84rem; padding: 30px 0 10px; border-top: 1px solid var(--line); margin-top: 20px; }
+      .cierre strong { color: var(--text); }
+
+      .volver {
+        display: inline-flex; align-items: center; gap: 8px;
+        color: var(--muted); text-decoration: none;
+        font-size: 0.85rem; font-weight: 600; margin-bottom: 24px;
+      }
+      .volver:hover { color: var(--text); }
+
+      @media (max-width: 900px) {
+        .layout { grid-template-columns: 1fr; }
+        .indice { position: static; }
+        .modulo { padding: 24px 20px; }
+        .portada-contenido { padding: 24px 20px; }
+        .pie-foto { display: none; }
+        .nav-links a:not(.nav-cta) { display: none; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important; }
+      }
+      @media print {
+        body::before, body::after, .site-header, .indice, .volver { display: none !important; }
+        .layout { display: block; }
+        .modulo { border: 1px solid #ccc; background: #fff; color: #000; box-shadow: none; break-inside: avoid; }
+        .modulo p, .modulo li, td { color: #222 !important; }
+        .portada img { filter: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site-header">
+      <nav class="nav" aria-label="Navegación principal">
+        <a href="/index.html" class="brand">
+          <span class="brand-mark">
+            <img src="https://images-ext-1.discordapp.net/external/qJk_1yjcJFmAOc-2vevd1tODrWfNJ33iJQEv_N1Z3-Q/%3Fsize%3D512/https/cdn.discordapp.com/icons/1500206705055760406/9c275220f290867d374af759909de15a.png?format=webp&quality=lossless" alt="Logo" />
+          </span>
+          <span>Medellín RP <small>ER:LC • Normativa oficial</small></span>
+        </a>
+        <div class="nav-links">
+          <a href="/index.html#nosotros">El proyecto</a>
+          <a href="/normativa.html" style="color: var(--cyan)">Normativa</a>
+          <a href="/iniciar-sesion.html" class="nav-cta">Iniciar sesión</a>
+        </div>
+      </nav>
+    </header>
+
+    <main class="page">
+      <section class="portada">
+        <img src="/photos/foto1.png" alt="Banner oficial de Medellín Roleplay" onerror="this.style.display='none'" />
+        <span class="pie-foto">📜 Constitución vigente · Medellín Roleplay</span>
+        <div class="portada-contenido">
+          <div class="eyebrow">「ME:RP」Medellín RP ︱ ER:LC</div>
+          <h1>Constitución y Normativa Oficial</h1>
+          <p>
+            El marco que regula la convivencia, el roleplay y la justicia dentro de
+            nuestra ciudad. Cada calle, cada emergencia y cada decisión existe porque
+            quienes aquí jugamos decidimos tratar el rol con seriedad.
+          </p>
+        </div>
+      </section>
+
+      <div class="aviso">
+        <span class="icono">⚙️</span>
+        <p>
+          <strong>Mecánica ER:LC.</strong> Esta Constitución aplica a todo jugador,
+          miembro de Fuerza Pública, servicio de emergencias y Staff. Permanecer en
+          el servidor implica aceptarla íntegramente. Los cambios se anuncian en el
+          canal oficial de Discord y rigen desde su publicación.
+        </p>
+      </div>
+
+      <a class="volver" href="/index.html">← Volver al inicio</a>
+
+      <div class="layout">
+        <aside class="indice">
+          <h2>Índice normativo</h2>
+          <a href="#modulo-1">1 · Roleplay y comunicación</a>
+          <a href="#modulo-2">2 · Identidad y DMV</a>
+          <a href="#modulo-3">3 · Zonas seguras y vialidad</a>
+          <a href="#modulo-4">4 · Salud y respawn</a>
+          <a href="#modulo-5">5 · Economía y trabajos</a>
+          <a href="#modulo-6">6 · Fuerza pública y justicia</a>
+          <a href="#modulo-7">7 · Criminalidad y armamento</a>
+          <a href="#modulo-8">8 · Reportes y sanciones</a>
+        </aside>
+
+        <div class="contenido">
+          <!-- MÓDULO 1 -->
+          <section class="modulo" id="modulo-1">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">01</div>
+              <div>
+                <h2>Fundamentos del Roleplay y Comunicación</h2>
+                <span class="sub">Línea 123 · Principios de interpretación · Comandos</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>RDM — Random Deathmatch</h3>
+              <p>
+                Queda prohibido agredir, herir o abatir a otro jugador sin un
+                trasfondo de rol previo que lo justifique. Un disparo es legítimo
+                únicamente cuando existe una escena construida: una amenaza verbal,
+                un asalto declarado, una disputa entre bandas o una persecución con
+                intercambio de fuego.
+              </p>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Disparar a un transeúnte, a un trabajador en servicio o a un grupo
+                sin escena previa es RDM y se sanciona con Ban Temporal.
+              </div>
+              <div class="nota ejemplo">
+                <strong>Ejemplo en rol</strong>
+                Un sujeto te empuja a la salida del Metro. Lo correcto es
+                <code>/me se acomoda la chaqueta y lo mira con molestia</code> y
+                dialogar. Solo si saca un arma o te agrede físicamente la escena
+                escala. Disparar de inmediato es RDM.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>VDM — Vehicle Deathmatch</h3>
+              <p>
+                Está prohibido utilizar un vehículo como arma de impacto contra
+                peatones, motos, patrullas o ambulancias.
+              </p>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Atropellar a propósito, embestir una patrulla sin rol de colisión o
+                cerrar a otro jugador con intención de chocarlo es VDM.
+              </div>
+              <div class="nota mecanica">
+                <strong>Mecánica ER:LC</strong>
+                Los choques accidentales son parte del juego: se roleplayan con
+                <code>/do</code> de daños y heridas y se reportan al <code>123</code>.
+                Lo que define la infracción es la intención.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>FRP — Fail Roleplay</h3>
+              <p>Todo personaje actúa bajo lógica física y humana.</p>
+              <div class="tabla-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Conducta de FRP</th><th>Por qué es infracción</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Subir deportivos por lomas o trochas</td><td>Un deportivo no está diseñado para terreno destapado</td></tr>
+                    <tr><td>Conducir con neumáticos destruidos tras <em>Stop Sticks</em></td><td>Sin llantas funcionales el vehículo no puede circular</td></tr>
+                    <tr><td>Ignorar un choque grave y seguir como si nada</td><td>Todo impacto fuerte exige roleo de daños y heridas</td></tr>
+                    <tr><td>Saltar de un puente y seguir corriendo</td><td>Una caída de esa altura causa heridas graves</td></tr>
+                    <tr><td>Salir ileso de un vuelco o explosión</td><td>El cuerpo humano no resiste sin consecuencias</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>FearRP — Instinto de supervivencia</h3>
+              <p>
+                Tu personaje quiere vivir. Si te encañonan o te rodea la Fuerza
+                Pública, debes rendirte y obedecer.
+              </p>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Desenfundar un arma bajo amenaza directa, o huir a pie de un
+                encañonamiento a corta distancia, es FearRP.
+              </div>
+              <div class="nota ejemplo">
+                <strong>Ejemplo en rol</strong>
+                Un agente ordena «¡Manos arriba!». Respuesta válida:
+                <code>/me se queda inmóvil, levanta las manos despacio y traga saliva</code>.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>NLR — New Life Rule</h3>
+              <p>
+                Al reaparecer tras ser abatido, tu personaje pierde todo recuerdo
+                del evento anterior y tiene prohibido acercarse al perímetro del
+                incidente durante <strong>10 minutos</strong>.
+              </p>
+              <div class="nota mecanica">
+                <strong>Mecánica ER:LC</strong>
+                Regresar a vengarte, a recuperar objetos o a avisar a tu banda se
+                considera violación de NLR.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Evasión de rol — Combat Logging y LTAA</h3>
+              <p>
+                Está prohibido desconectarse durante persecuciones, requisas,
+                tiroteos, detenciones o con el temporizador de dinero robado activo.
+              </p>
+              <div class="nota mecanica">
+                <strong>Mecánica ER:LC</strong>
+                Si la desconexión fue real (internet o fallo de Roblox), regresa lo
+                antes posible, avisa por ticket y presenta prueba. El Staff evalúa
+                cada caso.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>PK vs. CK</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Figura</th><th>Qué es</th><th>Qué ocurre con tu personaje</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>PK</strong> (Partial Kill)</td><td>Muerte circunstancial en escena</td><td>Olidas ese rol, pero conservas identidad y patrimonio</td></tr>
+                    <tr><td><strong>CK</strong> (Character Kill)</td><td>Muerte definitiva aprobada por el Staff</td><td>Reinicio total: nueva identidad, nueva cédula, sin bienes ni historial</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Ningún jugador puede declarar un CK por cuenta propia. Se solicita
+                por ticket y solo el Staff lo aprueba.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Sistema único de emergencias — Línea 123</h3>
+              <p>
+                En Medellín Roleplay <strong>no se utiliza el 911</strong>. Todo
+                reporte ciudadano, accidente, incendio, atraco o llamada de testigos
+                se canaliza únicamente a través de la Línea 123.
+              </p>
+              <div class="nota ejemplo">
+                <strong>Ejemplo en rol</strong>
+                <code>/123 Buenas, reporto un choque en la autopista, hay un herido atrapado en un carro azul.</code>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Manual avanzado de comandos</h3>
+              <p>
+                <code>/me</code> describe acciones físicas en tercera persona y
+                presente, sin decidir el resultado sobre otro jugador.
+                <code>/do</code> describe entorno, heridas y verificación; está
+                prohibido mentir por <code>/do</code>. El reporte al
+                <code>123</code> o <code>/entorno</code> es obligatorio en todo acto
+                ilícito.
+              </p>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Usar <code>/do</code> para inventar ventajas (por ejemplo, «el
+                chaleco no se puede perforar») es abuso de comandos.
+              </div>
+              <div class="nota ejemplo">
+                <strong>Ejemplo válido</strong>
+                <code>/me abre la guantera, toma los papeles del carro y se los extiende al agente.</code>
+              </div>
+            </div>
+          </section>
+
+          <!-- MÓDULO 2 -->
+          <section class="modulo" id="modulo-2">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">02</div>
+              <div>
+                <h2>Identidad del Personaje y Registro en el DMV</h2>
+                <span class="sub">Estándares físicos · Licencia · Cédula de Discord</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Personajes masculinos</h3>
+              <ul>
+                <li>Uso obligatorio de <strong>cuerpo totalmente cuadrado</strong> (Robloxian clásico).</li>
+                <li>Tonos de piel reales y naturales.</li>
+                <li>Prohibidos torsos delgados o paquetes estilizados en hombres.</li>
+              </ul>
+            </div>
+            <div class="norma">
+              <h3>Personajes femeninos</h3>
+              <ul>
+                <li>Autorizado el torso femenino o complexión más delgada.</li>
+                <li>Proporciones realistas y tonos de piel naturales.</li>
+              </ul>
+            </div>
+            <div class="norma">
+              <h3>Estatura y estética</h3>
+              <ul>
+                <li>Estatura estándar y realista; prohibidos avatares diminutos o gigantes.</li>
+                <li>Prohibidos accesorios de fantasía: alas, auras, <em>Headless</em> y animaciones irreales.</li>
+              </ul>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Ingresar con un avatar que incumpla estos estándares conlleva la
+                orden de cambiarlo antes de continuar en el servidor.
+              </div>
+            </div>
+            <div class="norma">
+              <h3>Homologación de licencia en el DMV</h3>
+              <p>
+                Todo ciudadano debe acudir al DMV dentro de ER:LC antes de
+                conducir cualquier vehículo. Nombre, apellido y demás datos de la
+                licencia deben coincidir <strong>exactamente</strong> con los de la
+                Cédula de Ciudadanía registrada en Discord.
+              </p>
+              <div class="nota mecanica">
+                <strong>Mecánica ER:LC</strong>
+                Conducir sin licencia, o con datos que no coincidan, genera multa e
+                inmovilización del vehículo en grúa. Cualquier cambio de nombre se
+                tramita por ticket con autorización del Staff.
+              </div>
+            </div>
+          </section>
+
+          <!-- MÓDULO 3 -->
+          <section class="modulo" id="modulo-3">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">03</div>
+              <div>
+                <h2>Zonas Seguras, Jurisdicciones y Normativa Vial</h2>
+                <span class="sub">9 zonas pasivas · Límites de velocidad · Vehículos</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Tabla oficial de Zonas Seguras</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead><tr><th>N.º</th><th>Zona Segura</th></tr></thead>
+                  <tbody>
+                    <tr><td>1</td><td><strong>Spawn principal de River City</strong></td></tr>
+                    <tr><td>2</td><td><strong>Hospital</strong></td></tr>
+                    <tr><td>3</td><td><strong>Armería de River City</strong> (Liberty Guns &amp; Ammo)</td></tr>
+                    <tr><td>4</td><td><strong>Estación de Policía (RCPD)</strong></td></tr>
+                    <tr><td>5</td><td><strong>Base del Batallón de Infantería N.º 10 (LCSO)</strong></td></tr>
+                    <tr><td>6</td><td><strong>Spawn de Springfield</strong></td></tr>
+                    <tr><td>7</td><td><strong>Armería de Springfield</strong></td></tr>
+                    <tr><td>8</td><td><strong>Alcaldía y Secretaría de Movilidad (DOT)</strong></td></tr>
+                    <tr><td>9</td><td><strong>Prisión y Palacio de Justicia</strong></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                En estos 9 puntos únicamente se permiten roles pasivos. Está
+                prohibido robar, secuestrar, iniciar tiroteos o huir hacia una Zona
+                Segura para evadir un rol iniciado en la calle.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Límites de velocidad</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead><tr><th>Tipo de vía</th><th>Límite</th></tr></thead>
+                  <tbody>
+                    <tr><td>Casco urbano y barrios</td><td><strong>40–60 MPH</strong></td></tr>
+                    <tr><td>Autopistas</td><td><strong>80–100 MPH</strong></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="norma">
+              <h3>Vehículos prohibidos</h3>
+              <ul>
+                <li>Vehículos irreales o de evento: <code>Pea Car 2025</code>, <code>Lawn Mower</code>, <code>Hearse</code>.</li>
+                <li>Sedanes y superdeportivos (<em>Prestige</em>) en trochas o montañas.</li>
+              </ul>
+              <div class="nota mecanica">
+                <strong>Mecánica ER:LC</strong>
+                El <em>Off-Road</em> es exclusivo para vehículos 4x4, pickups y SUVs.
+              </div>
+            </div>
+          </section>
+
+          <!-- MÓDULO 4 -->
+          <section class="modulo" id="modulo-4">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">04</div>
+              <div>
+                <h2>Atención Médica, Kits y Tiempos de Respawn</h2>
+                <span class="sub">APH · Bomberos · Recuperación obligatoria</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Tiempos de espera para respawn</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Situación del servidor</th><th>Espera</th><th>Razón</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>Con APH / Bomberos activo</strong></td><td><strong>10 minutos</strong></td><td>Permitir llegada de ambulancias tras llamado al 123</td></tr>
+                    <tr><td><strong>Sin APH / Bomberos activo</strong></td><td><strong>5 minutos</strong></td><td>No hay personal médico disponible</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Reaparecer antes de cumplir el tiempo es infracción de Nivel 3.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Regulación del Kit Médico de tienda</h3>
+              <p><strong>Con APH / Bomberos conectados:</strong> está estrictamente prohibido usar o colocar el ítem <em>Medical Kit</em> de tienda. Únicamente el personal oficial de APH/Bomberos puede reanimar con sus herramientas (<code>Monitor</code>, <code>Medic Bag</code>, <code>Stretcher</code>).</p>
+              <p><strong>Sin APH / Bomberos conectados:</strong> se autoriza usar el <em>Medical Kit</em> para reanimar, siempre que el tiroteo haya terminado y los involucrados estén fuera de combate por mínimo 30 segundos. El <em>Combat Healing</em> está prohibido.</p>
+            </div>
+
+            <div class="norma">
+              <h3>Recuperación post-reanimación — 3 minutos obligatorios</h3>
+              <p>Al ser reanimado con un Kit Médico, el jugador permanece en reposo roleando sus heridas durante <strong>3 minutos exactos</strong>. En ese lapso tiene prohibido:</p>
+              <ul>
+                <li>Conducir vehículos.</li>
+                <li>Disparar armas.</li>
+                <li>Correr o saltar.</li>
+              </ul>
+              <div class="nota ejemplo">
+                <strong>Ejemplo en rol</strong>
+                <code>/me se sienta en el andén con la mano en el abdomen, respirando agitado y sin intentar levantarse.</code>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Muerte total (PK)</h3>
+              <p>
+                Múltiples disparos de fusil o francotirador en cabeza o torso, o una
+                explosión dentro de un vehículo, anulan el uso de Kit Médico. Se
+                aplica PK con NLR de 10 minutos.
+              </p>
+            </div>
+          </section>
+
+          <!-- MÓDULO 5 -->
+          <section class="modulo" id="modulo-5">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">05</div>
+              <div>
+                <h2>Economía, Minitrabajos y Pago por Horas</h2>
+                <span class="sub">Tarifa base $1.200.000 COP por hora · Bonificaciones</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Sistema salarial por hora efectiva</h3>
+              <p>
+                Los sueldos se liquidan por hora de servicio efectivo trabajado,
+                registrada en turno. La tarifa base es de
+                <strong>$1.200.000 COP por hora</strong>, acumulable de forma
+                proporcional.
+              </p>
+              <div class="tabla-wrap">
+                <table>
+                  <thead><tr><th>Horas de servicio</th><th>Pago base</th></tr></thead>
+                  <tbody>
+                    <tr><td>1 hora</td><td>$1.200.000 COP</td></tr>
+                    <tr><td>2 horas</td><td>$2.400.000 COP</td></tr>
+                    <tr><td>3 horas</td><td>$3.600.000 COP</td></tr>
+                    <tr><td>4 horas</td><td>$4.800.000 COP</td></tr>
+                    <tr><td>5 horas</td><td>$6.000.000 COP</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Registrar horas falsas o farmear sin rol real conlleva retiro del
+                pago y sanción.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Minitrabajos civiles e instituciones</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Trabajo</th><th>Actividad</th><th>Bonificación</th><th>Protección</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>Repartidor</strong></td><td>Entregas en moto o carro</td><td>+$60.000 por entrega</td><td>Protegido con pedidos activos</td></tr>
+                    <tr><td><strong>Barbero</strong></td><td>Atención y corte</td><td>+$40.000 por cliente</td><td>No se asalta en horario de atención</td></tr>
+                    <tr><td><strong>Pescador</strong></td><td>Pesca en muelles y venta</td><td>+$50.000 por venta</td><td>Protegido mientras pesca</td></tr>
+                    <tr><td><strong>Taxista</strong></td><td>Transporte con tarifa rolada</td><td>+$70.000 por servicio</td><td>Prohibido VDM contra taxis</td></tr>
+                    <tr><td><strong>Mecánico</strong></td><td>Revisión y reparación</td><td>+$80.000 por reparación</td><td>Protegido mientras atiende</td></tr>
+                    <tr><td><strong>Conductor de bus</strong></td><td>Rutas fijas con paradas</td><td>+$60.000 por ruta</td><td>Prohibido secuestrar el bus</td></tr>
+                    <tr><td><strong>Transportador de carga</strong></td><td>Mercancía en camión</td><td>+$100.000 por carga</td><td>Carga protegida salvo rol criminal</td></tr>
+                    <tr><td><strong>Cafetería / Tienda</strong></td><td>Mostrador y clientes</td><td>+$40.000 por turno</td><td>Solo robo según tabla oficial</td></tr>
+                    <tr><td><strong>Alcaldía / DOT</strong></td><td>Gestión vial, multas, grúas</td><td>+$90.000 por operativo</td><td>Personal protegido en servicio</td></tr>
+                    <tr><td><strong>Bomberos / APH</strong></td><td>Incendios y heridos</td><td>+$120.000 por paciente</td><td>100% neutral</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Remuneración de Fuerza Pública</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead><tr><th>Concepto</th><th>Pago</th><th>Requisito</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>Pago base</strong></td><td>$1.200.000 COP por hora</td><td>Servicio conectado y rolado</td></tr>
+                    <tr><td><strong>Prima por captura</strong></td><td>+$150.000 COP</td><td>Rol completo de captura y traslado</td></tr>
+                    <tr><td><strong>Prima por incautación</strong></td><td>+$120.000 COP</td><td>Requisa válida con <code>/me</code> y evidencia</td></tr>
+                    <tr><td><strong>Desmantelamiento criminal</strong></td><td>+$300.000 COP</td><td>Operativo con rol completo y evidencia</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- MÓDULO 6 -->
+          <section class="modulo" id="modulo-6">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">06</div>
+              <div>
+                <h2>Fuerza Pública, Procedimientos y Niveles de Alerta</h2>
+                <span class="sub">RCPD · Batallón N.º 10 · DOT · APH/Bomberos</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Instituciones oficiales</h3>
+              <p><strong>Policía Nacional (RCPD):</strong> seguridad urbana, vigilancia de barrios y control del orden público.</p>
+              <p><strong>Batallón de Infantería N.º 10 (LCSO):</strong> corregimientos, vías intermunicipales, zonas rurales y operaciones tácticas.</p>
+              <div class="nota mecanica">
+                <strong>Regla permanente</strong>
+                El Batallón N.º 10 está autorizado a portar armamento largo (
+                <code>M4A1</code>, <code>Type 89</code>, <code>M&amp;P 15</code>) en
+                cualquier nivel de alerta.
+              </div>
+              <p><strong>Alcaldía y DOT:</strong> autoridad administrativa, judicial y de tránsito: regulación vial, grúas y señalización.</p>
+              <p><strong>Bomberos y APH (RCFR):</strong> personal 100% neutral.</p>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Prohibido remolcar autos ocupados o patrullas/ambulancias en
+                servicio, y prohibido atacar a Bomberos/APH o robar sus unidades.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Protocolo legal de captura, registro y persecución</h3>
+              <p>Todo ciudadano interceptado legalmente debe respetar la mecánica de detención, sin forzar bugs ni evadir el rol.</p>
+              <p>La Fuerza Pública solo decomisa los elementos verificados en el rol, con registro físico previo.</p>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Queda totalmente invalidado el uso de acciones genéricas como
+                <code>/me le quita todo</code>. El agente debe palpar con
+                <code>/me</code> y consultar con <code>/do</code> qué objetos lleva.
+              </div>
+              <p>En persecuciones vehiculares intervienen un máximo de <strong>5 unidades</strong> de Fuerza Pública en total. Una vez ingresado un capturado a prisión, se dispone de <strong>10 minutos</strong> para reseña, lectura de derechos y encarcelamiento.</p>
+            </div>
+
+            <div class="norma">
+              <h3>Extradición y medidas cautelares</h3>
+              <p>
+                Proceso judicial aplicable a cabecillas de carteles o bandas
+                capturados por delitos graves reiterados. Requiere presentación de
+                acervo probatorio ante un Juez o la Alcaldía en el Palacio de
+                Justicia antes de dictar la condena máxima.
+              </p>
+            </div>
+
+            <div class="norma">
+              <h3>Niveles de alerta de seguridad</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Nivel</th><th>Situación</th><th>Policía Nacional</th><th>Batallón N.º 10</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>🟢 <strong>VERDE</strong></td><td>Normalidad</td><td><code>Shield 9</code>, <code>Glock 17</code>, <code>Taser</code>, <code>Baton</code></td><td>Fusiles en control rural</td></tr>
+                    <tr><td>🟡 <strong>AMARILLA</strong></td><td>Precaución, persecuciones frecuentes</td><td><code>Beanbag Shotgun</code> o <code>Fabarm FP6</code></td><td>Apoya accesos viales</td></tr>
+                    <tr><td>🟠 <strong>NARANJA</strong></td><td>Enfrentamientos armados, robo a joyería</td><td><code>MP5</code>, <code>M4A1</code>, <code>Type 89</code></td><td>Despliegue táctico</td></tr>
+                    <tr><td>🔴 <strong>ROJA</strong></td><td>Asalto al banco, secuestros, ataques coordinados</td><td>GOES: <code>G36C</code>, <code>Orsis T 5000</code>, <code>Ballistic Shield</code></td><td>Intervención militar directa</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- MÓDULO 7 -->
+          <section class="modulo" id="modulo-7">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">07</div>
+              <div>
+                <h2>Normativa Criminal, Robos y Armamento</h2>
+                <span class="sub">Liberty Guns &amp; Ammo · Tabla de robos · Roles criminales</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Armamento civil</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead><tr><th>Categoría</th><th>Armas</th><th>Uso permitido</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong>Armas cortas</strong></td><td><code>Beretta M9</code>, <code>Colt M1911</code>, <code>Desert Eagle</code>, <code>Colt Python</code></td><td>Defensa personal y hurtos menores</td></tr>
+                    <tr><td><strong>Subfusiles y escopetas</strong></td><td><code>TEC-9</code>, <code>Skorpion</code>, <code>Kriss Vector</code>, <code>Remington 870</code></td><td>Exclusivo de bandas, con <code>/me</code> de extracción</td></tr>
+                    <tr><td><strong>Fusiles y francotiradores</strong></td><td><code>AK47</code>, <code>M14</code>, <code>Remington 700</code></td><td>Solo robos mayores, plantaciones o enfrentamientos declarados</td></tr>
+                    <tr><td><strong style="color:var(--red)">BANEADA</strong></td><td><code>M249</code></td><td>Prohibida en todo el servidor</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Tabla oficial de robos</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Delito</th><th>Herramienta</th><th>Fuerza mínima</th><th>Máx. delincuentes</th><th>Cooldown</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>Cajeros (ATM)</strong></td><td><code>RFID Disruptor</code></td><td>1</td><td>2</td><td>10 min</td></tr>
+                    <tr><td><strong>Cajas registradoras</strong></td><td>Arma / amenaza</td><td>1</td><td>2</td><td>10 min</td></tr>
+                    <tr><td><strong>Viviendas</strong></td><td><code>Lockpick</code></td><td>2</td><td>3</td><td>15 min</td></tr>
+                    <tr><td><strong>Vehículos</strong></td><td><code>Crowbar</code></td><td>2</td><td>3</td><td>15 min</td></tr>
+                    <tr><td><strong>Joyería</strong></td><td><code>Glass Cutter</code></td><td>4</td><td>4</td><td>25 min</td></tr>
+                    <tr><td><strong>Banco / Carro de valores</strong></td><td>Armamento mayor</td><td>6</td><td>6</td><td>30 min</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Sin la Fuerza Pública mínima conectada el robo no puede iniciarse.
+                Todo robo exige entorno (<code>/entorno</code> o <code>/123</code>).
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Roles criminales especiales</h3>
+              <p><strong>Plantación y procesamiento:</strong> mínimo 3 criminales y 4 unidades de Fuerza Pública conectados; mínimo 15 minutos de roleo con <code>/me</code> y <code>/do</code>, y llamada anónima al 123 al minuto 5 con pistas reales.</p>
+              <p><strong>Secuestro y extorsión:</strong> mínimo 3 policías conectados, máximo 4 secuestradores, rescate máximo en dinero del juego, límite de 25 minutos y entorno al subir a la víctima al vehículo.</p>
+              <p><strong>Contrabando y control de territorios:</strong> exigen entorno al 123, rol previo coherente y aprobación del Staff para reconocer el control de un barrio.</p>
+            </div>
+          </section>
+
+          <!-- MÓDULO 8 -->
+          <section class="modulo" id="modulo-8">
+            <div class="modulo-cabecera">
+              <div class="modulo-numero">08</div>
+              <div>
+                <h2>Sistema de Reportes y Escala de Sanciones</h2>
+                <span class="sub">Regla de oro · Sanciones progresivas · Apelaciones</span>
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Regla de oro</h3>
+              <div class="nota sancion">
+                <strong>Sanción directa</strong>
+                Prohibido cortar el rol por chat OOC. Termina la escena, guarda las
+                pruebas en clip o captura y abre un ticket en Discord.
+              </div>
+            </div>
+
+            <div class="norma">
+              <h3>Tabla de sanciones progresivas</h3>
+              <div class="tabla-wrap">
+                <table>
+                  <thead><tr><th>Nivel</th><th>Sanción</th><th>Infracciones</th></tr></thead>
+                  <tbody>
+                    <tr><td><strong style="color:var(--green)">Nivel 1</strong></td><td><code>Warn</code></td><td>Faltas leves</td></tr>
+                    <tr><td><strong style="color:var(--yellow)">Nivel 2</strong></td><td><code>Kick</code></td><td>Reincidencia leve o desobediencia al Staff</td></tr>
+                    <tr><td><strong style="color:var(--orange)">Nivel 3</strong></td><td><code>Ban Temporal</code> (1 a 7 días)</td><td>RDM, VDM, Combat Logging, abuso de Kit Médico con APH activo, incumplir respawn</td></tr>
+                    <tr><td><strong style="color:var(--red)">Nivel 4</strong></td><td><code>Ban Permanente</code></td><td>Hacks/exploits, Mass RDM en Zonas Seguras, ataques a APH/Bomberos</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="nota mecanica">
+                <strong>Mecánica ER:LC</strong>
+                El Staff puede saltar niveles según gravedad y reincidencia. Las
+                apelaciones se hacen por ticket y con pruebas.
+              </div>
+            </div>
+          </section>
+
+          <div class="cierre">
+            <p>
+              <strong>Medellín Roleplay</strong> — Constitución y Normativa Oficial.<br />
+              Última actualización: noviembre de 2026.
+            </p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
