@@ -105,6 +105,11 @@ function set(nombre, datos) {
   return siguiente;
 }
 
+/** Actualiza SOLO la caché (sin escribir en MySQL). Para watchers remotos. */
+function setCache(nombre, datos) {
+  cache.set(nombre, datos);
+}
+
 function tiene(nombre) {
   return cache.has(nombre);
 }
@@ -289,6 +294,7 @@ module.exports = {
   todos,
   esperarEscrituras,
   instalarParcheFs,
+  setCache,
   iniciarWatcher,
   isIniciado: () => iniciado,
 };
