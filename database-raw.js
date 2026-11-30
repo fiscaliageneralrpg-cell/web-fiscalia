@@ -100,6 +100,48 @@ async function saldo(discordId) {
   return arr.find((s) => String(s?.discordId) === String(discordId)) || null;
 }
 
+async function vehiculos(discordId) {
+  const datos = await leer("vehiculos.json", []);
+  const arr = Array.isArray(datos) ? datos : Object.values(datos || {});
+  return discordId
+    ? arr.filter((v) => String(v?.discordId) === String(discordId))
+    : arr;
+}
+
+async function inventarioUsuario(discordId) {
+  const datos = await leer("inventario.json", {});
+  if (Array.isArray(datos)) {
+    return datos.filter((x) => String(x?.discordId) === String(discordId));
+  }
+  const valor = datos[String(discordId)];
+  return Array.isArray(valor) ? valor : [];
+}
+
+async function registrarVehiculo(discordId, itemId, placa, modelo) {
+  const arr = await leer("vehiculos.json", []);
+  const lista = Array.isArray(arr) ? arr : Object.values(arr || {});
+  const vehiculo = {
+    id: "VEH-" + Date.now(),
+    discordId: String(discordId),
+    placa: String(placa || "").toUpperCase(),
+    modelo: String(modelo || "Vehículo"),
+    itemId: String(itemId || ""),
+    detalles: {},
+    registradoEn: new Date().toISOString(),
+  };
+  lista.push(vehiculo);
+  await escribir("vehiculos.json", lista);
+  return vehiculo;
+}
+
+async function eliminarVehiculo(discordId, id) {
+  const arr = await leer("vehiculos.json", []);
+  const lista = Array.isArray(arr) ? arr : Object.values(arr || {});
+  const nuevo = lista.filter((v) => !(String(v?.id) === String(id) && String(v?.discordId) === String(discordId)));
+  await escribir("vehiculos.json", nuevo);
+  return { correcto: true };
+}
+
 // ============ ESCRITURAS (escriben el JSON que lee el bot) ============
 
 async function actualizarSaldo(discordId, tipoDinero, delta) {
@@ -254,6 +296,7 @@ async function deleteTrabajo(id) {
 module.exports = {
   leer, escribir,
   catalogo, comportamiento, trabajos, encuestas, encuesta, alertas, usuarios, saldo,
+  vehiculos, inventarioUsuario, registrarVehiculo, eliminarVehiculo,
   addMoney, removeMoney, addNota, addSancion, addItem, addTrabajo,
   deleteItem, deleteNota, deleteSancion, deleteTrabajo,
 };
