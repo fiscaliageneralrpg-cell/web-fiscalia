@@ -205,17 +205,40 @@
         backdrop-filter: blur(12px);
       }
       .indice h2 { font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+      .indice-lista { position: relative; display: flex; flex-direction: column; gap: 2px; }
+      /* Indicador deslizante que sigue al módulo activo */
+      .indice-indicador {
+        position: absolute;
+        left: 0;
+        width: 3px;
+        height: 34px;
+        border-radius: 3px;
+        background: linear-gradient(180deg, var(--cyan), var(--green));
+        box-shadow: 0 0 14px rgba(116, 230, 255, 0.7);
+        transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+        top: 0;
+        opacity: 0;
+      }
       .indice a {
+        position: relative;
+        z-index: 1;
         display: block;
         color: var(--muted);
         text-decoration: none;
         font-size: 0.82rem;
-        padding: 7px 10px;
+        padding: 9px 12px;
         border-radius: 9px;
-        border-left: 2px solid transparent;
-        transition: all 0.2s;
+        transition: color 0.35s ease, background 0.35s ease, transform 0.35s ease, letter-spacing 0.35s ease;
       }
-      .indice a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); border-left-color: var(--cyan); }
+      .indice a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); transform: translateX(3px); }
+      .indice a.activo {
+        color: var(--cyan);
+        background: linear-gradient(90deg, rgba(116, 230, 255, 0.12), transparent);
+        transform: translateX(5px);
+        letter-spacing: 0.01em;
+      }
+      .modulo { transition: border-color 0.5s ease, box-shadow 0.5s ease; }
+      .modulo.activo { border-color: rgba(116, 230, 255, 0.45); box-shadow: 0 18px 60px rgba(116, 230, 255, 0.09); }
 
       .contenido { min-width: 0; }
 
@@ -332,7 +355,7 @@
       <nav class="nav" aria-label="Navegación principal">
         <a href="https://medellinrp.com/index.html" class="brand">
           <span class="brand-mark">
-            <img src="https://images-ext-1.discordapp.net/external/qJk_1yjcJFmAOc-2vevd1tODrWfNJ33iJQEv_N1Z3-Q/%3Fsize%3D512/https/cdn.discordapp.com/icons/1500206705055760406/9c275220f290867d374af759909de15a.png?format=webp&quality=lossless" alt="Logo" />
+            <img src="/logo-medellin.svg" alt="Logo de Medellín RP" />
           </span>
           <span>Medellín RP <small>ER:LC • Normativa oficial</small></span>
         </a>
@@ -374,14 +397,17 @@
       <div class="layout">
         <aside class="indice">
           <h2>Índice normativo</h2>
-          <a href="#modulo-1">1 · Roleplay y comunicación</a>
-          <a href="#modulo-2">2 · Identidad y DMV</a>
-          <a href="#modulo-3">3 · Zonas seguras y vialidad</a>
-          <a href="#modulo-4">4 · Salud y respawn</a>
-          <a href="#modulo-5">5 · Economía y trabajos</a>
-          <a href="#modulo-6">6 · Fuerza pública y justicia</a>
-          <a href="#modulo-7">7 · Criminalidad y armamento</a>
-          <a href="#modulo-8">8 · Reportes y sanciones</a>
+          <div class="indice-lista" id="indice-lista">
+            <span class="indice-indicador" id="indice-indicador"></span>
+            <a href="#modulo-1">1 · Roleplay y comunicación</a>
+            <a href="#modulo-2">2 · Identidad y DMV</a>
+            <a href="#modulo-3">3 · Zonas seguras y vialidad</a>
+            <a href="#modulo-4">4 · Salud y respawn</a>
+            <a href="#modulo-5">5 · Economía y trabajos</a>
+            <a href="#modulo-6">6 · Fuerza pública y justicia</a>
+            <a href="#modulo-7">7 · Criminalidad y armamento</a>
+            <a href="#modulo-8">8 · Reportes y sanciones</a>
+          </div>
         </aside>
 
         <div class="contenido">
@@ -983,5 +1009,61 @@
         </div>
       </div>
     </main>
+
+    <script>
+      /* ===== ÍNDICE ANIMADO: resalta el módulo visible y desliza el indicador ===== */
+      (function () {
+        const lista = document.getElementById("indice-lista");
+        const indicador = document.getElementById("indice-indicador");
+        if (!lista || !indicador) return;
+
+        const enlaces = [...lista.querySelectorAll("a")];
+        const modulos = enlaces
+          .map((a) => document.querySelector(a.getAttribute("href")))
+          .filter(Boolean);
+        if (!modulos.length) return;
+
+        function moverIndicador(enlace) {
+          if (!enlace) { indicador.style.opacity = "0"; return; }
+          const top = enlace.offsetTop;
+          const alto = enlace.offsetHeight;
+          indicador.style.opacity = "1";
+          indicador.style.height = alto + "px";
+          indicador.style.transform = `translateY(${top}px)`;
+        }
+
+        function activar(id) {
+          enlaces.forEach((a) => {
+            const esActivo = a.getAttribute("href") === "#" + id;
+            a.classList.toggle("activo", esActivo);
+            if (esActivo) moverIndicador(a);
+          });
+          modulos.forEach((m) => m.classList.toggle("activo", m.id === id));
+        }
+
+        // IntersectionObserver: detecta qué módulo está en pantalla
+        const observer = new IntersectionObserver(
+          (entradas) => {
+            const visibles = entradas
+              .filter((e) => e.isIntersecting)
+              .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+            if (visibles.length) activar(visibles[0].target.id);
+          },
+          { rootMargin: "-20% 0px -65% 0px", threshold: [0, 0.25, 0.5, 1] },
+        );
+        modulos.forEach((m) => observer.observe(m));
+
+        // Al hacer clic, activar de inmediato (la animación se ve al bajar)
+        enlaces.forEach((a) =>
+          a.addEventListener("click", () => activar(a.getAttribute("href").slice(1))),
+        );
+
+        activar(modulos[0].id);
+        window.addEventListener("resize", () => {
+          const activo = lista.querySelector("a.activo");
+          if (activo) moverIndicador(activo);
+        });
+      })();
+    </script>
   </body>
 </html>
