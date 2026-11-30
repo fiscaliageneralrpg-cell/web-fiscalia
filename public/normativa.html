@@ -205,40 +205,17 @@
         backdrop-filter: blur(12px);
       }
       .indice h2 { font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
-      .indice-lista { position: relative; display: flex; flex-direction: column; gap: 2px; }
-      /* Indicador deslizante que sigue al módulo activo */
-      .indice-indicador {
-        position: absolute;
-        left: 0;
-        width: 3px;
-        height: 34px;
-        border-radius: 3px;
-        background: linear-gradient(180deg, var(--cyan), var(--green));
-        box-shadow: 0 0 14px rgba(116, 230, 255, 0.7);
-        transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-        top: 0;
-        opacity: 0;
-      }
       .indice a {
-        position: relative;
-        z-index: 1;
         display: block;
         color: var(--muted);
         text-decoration: none;
         font-size: 0.82rem;
-        padding: 9px 12px;
+        padding: 7px 10px;
         border-radius: 9px;
-        transition: color 0.35s ease, background 0.35s ease, transform 0.35s ease, letter-spacing 0.35s ease;
+        border-left: 2px solid transparent;
+        transition: all 0.2s;
       }
-      .indice a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); transform: translateX(3px); }
-      .indice a.activo {
-        color: var(--cyan);
-        background: linear-gradient(90deg, rgba(116, 230, 255, 0.12), transparent);
-        transform: translateX(5px);
-        letter-spacing: 0.01em;
-      }
-      .modulo { transition: border-color 0.5s ease, box-shadow 0.5s ease; }
-      .modulo.activo { border-color: rgba(116, 230, 255, 0.45); box-shadow: 0 18px 60px rgba(116, 230, 255, 0.09); }
+      .indice a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); border-left-color: var(--cyan); }
 
       .contenido { min-width: 0; }
 
@@ -341,80 +318,8 @@
       @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation-duration: 0.01ms !important; }
       }
-      /* ===== DISEÑO tipo CA Colombia: sidebar + banner + tarjetas ===== */
-      .ca-layout { display: grid; grid-template-columns: 250px 1fr; gap: 28px; align-items: start; }
-      .ca-sidebar {
-        position: sticky; top: 92px;
-        background: rgba(16, 16, 16, 0.92);
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        padding: 16px 12px;
-        font-size: 0.82rem;
-        max-height: calc(100vh - 110px);
-        overflow-y: auto;
-      }
-      .ca-grupo { margin-bottom: 6px; }
-      .ca-grupo-titulo {
-        display: flex; align-items: center; gap: 8px;
-        padding: 8px 10px; color: #cfcfcf; font-weight: 800;
-        font-size: 0.72rem; letter-spacing: 0.1em; text-transform: uppercase;
-        border-radius: 8px;
-      }
-      .ca-grupo.activo > .ca-grupo-titulo { color: var(--yellow); }
-      .ca-item {
-        display: flex; align-items: center; gap: 8px;
-        padding: 7px 10px 7px 18px;
-        color: var(--muted); text-decoration: none;
-        border-radius: 8px; transition: all 0.2s;
-      }
-      .ca-item:hover { color: var(--text); background: rgba(255,255,255,0.05); }
-      .ca-item.activo { color: var(--yellow); background: rgba(255, 209, 102, 0.1); }
-      .ca-sub { padding-left: 12px; display: none; }
-      .ca-grupo.abierto .ca-sub { display: block; animation: aparecer 0.3s ease; }
-
-      .ca-main { min-width: 0; }
-      .ca-banner {
-        border-radius: 16px; overflow: hidden; border: 1px solid var(--line-strong);
-        margin-bottom: 22px; box-shadow: var(--shadow);
-      }
-      .ca-banner img { width: 100%; height: 260px; object-fit: cover; display: block; filter: brightness(0.8); }
-      .ca-titulo {
-        display: flex; align-items: center; gap: 12px;
-        font-size: 1.9rem; font-weight: 900; letter-spacing: -0.02em;
-        margin: 24px 0 18px;
-      }
-      .ca-titulo .lampara { font-size: 1.5rem; }
-      .ca-aclaracion {
-        border: 1px solid rgba(255, 209, 102, 0.35);
-        border-left: 4px solid var(--yellow);
-        background: linear-gradient(135deg, rgba(255, 209, 102, 0.09), rgba(255,255,255,0.02));
-        border-radius: 12px; padding: 18px 22px; margin-bottom: 26px;
-      }
-      .ca-aclaracion h3 { color: var(--yellow); font-size: 0.9rem; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
-      .ca-aclaracion p { font-size: 0.88rem; color: #d6d6d6; margin-bottom: 8px; }
-      .ca-tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 34px; }
-      .ca-tarjeta {
-        border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
-        background: var(--panel); transition: transform 0.3s, border-color 0.3s;
-      }
-      .ca-tarjeta:hover { transform: translateY(-5px); border-color: rgba(116,230,255,0.4); }
-      .ca-tarjeta img { width: 100%; height: 130px; object-fit: cover; display: block; filter: brightness(0.8); }
-      .ca-tarjeta span { display: block; padding: 12px 14px; font-weight: 700; font-size: 0.9rem; }
-      .ca-right { font-size: 0.78rem; }
-      .ca-right h4 { color: var(--muted); font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 10px; }
-      .ca-right a { display: block; color: var(--muted); text-decoration: none; padding: 6px 8px; border-radius: 7px; margin-bottom: 2px; }
-      .ca-right a:hover, .ca-right a.activo { color: var(--yellow); background: rgba(255,209,102,0.08); }
-      .ca-contenido-layout { display: grid; grid-template-columns: 1fr 180px; gap: 26px; align-items: start; }
-
-      @media (max-width: 1100px) {
-        .ca-layout { grid-template-columns: 1fr; }
-        .ca-sidebar { position: static; max-height: none; }
-        .ca-contenido-layout { grid-template-columns: 1fr; }
-        .ca-right { display: none; }
-        .ca-tarjetas { grid-template-columns: 1fr; }
-      }
       @media print {
-        body::before, body::after, .site-header, .indice, .volver, .ca-sidebar, .ca-right { display: none !important; }
+        body::before, body::after, .site-header, .indice, .volver { display: none !important; }
         .layout { display: block; }
         .modulo { border: 1px solid #ccc; background: #fff; color: #000; box-shadow: none; break-inside: avoid; }
         .modulo p, .modulo li, td { color: #222 !important; }
@@ -440,77 +345,46 @@
     </header>
 
     <main class="page">
+      <section class="portada">
+        <img src="/photos/foto1.png" alt="Banner oficial de Medellín Roleplay" onerror="this.style.display='none'" />
+        <span class="pie-foto">📜 Constitución vigente · Medellín Roleplay</span>
+        <div class="portada-contenido">
+          <div class="eyebrow">「ME:RP」Medellín RP ︱ ER:LC</div>
+          <h1>Constitución y Normativa Oficial</h1>
+          <p>
+            El marco que regula la convivencia, el roleplay y la justicia dentro de
+            nuestra ciudad. Cada calle, cada emergencia y cada decisión existe porque
+            quienes aquí jugamos decidimos tratar el rol con seriedad.
+          </p>
+        </div>
+      </section>
+
+      <div class="aviso">
+        <span class="icono">⚙️</span>
+        <p>
+          <strong>Mecánica ER:LC.</strong> Esta Constitución aplica a todo jugador,
+          miembro de Fuerza Pública, servicio de emergencias y Staff. Permanecer en
+          el servidor implica aceptarla íntegramente. Los cambios se anuncian en el
+          canal oficial de Discord y rigen desde su publicación.
+        </p>
+      </div>
+
       <a class="volver" href="https://medellinrp.com/index.html">← Volver al inicio</a>
 
-      <div class="ca-layout">
-        <!-- SIDEBAR estilo CA Colombia -->
-        <aside class="ca-sidebar">
-          <div class="ca-grupo">
-            <div class="ca-grupo-titulo">❓ PREGUNTAS FRECUENTES</div>
-            <a class="ca-item" href="#modulo-1">📖 FAQ · Roleplay</a>
-            <a class="ca-item" href="#modulo-5">💼 FAQ · Economía</a>
-          </div>
-          <div class="ca-grupo">
-            <div class="ca-grupo-titulo">🛒 TIENDA</div>
-            <a class="ca-item" href="#modulo-5">⭐ Membresía de Lujo</a>
-          </div>
-          <div class="ca-grupo activo abierto" id="grupo-normativas">
-            <div class="ca-grupo-titulo" id="toggle-normativas" style="cursor:pointer">📕 NORMATIVAS ▾</div>
-            <div class="ca-sub">
-              <a class="ca-item" href="#modulo-1">🗣️ Roleplay General</a>
-              <a class="ca-item" href="#modulo-2">🪪 Identidad &amp; DMV</a>
-              <a class="ca-item" href="#modulo-3">🗺️ Zonas &amp; Jurisdicciones</a>
-              <a class="ca-item" href="#modulo-4">🚑 Atención Médica</a>
-              <a class="ca-item" href="#modulo-3">🚗 Conducción</a>
-              <a class="ca-item" href="#modulo-5">💼 Minitrabajos</a>
-              <a class="ca-item" href="#modulo-6">🚓 Fuerza Pública</a>
-              <a class="ca-item" href="#modulo-6">⚖️ Extradición &amp; Cautelares</a>
-              <a class="ca-item" href="#modulo-7">🔫 Roles Agresivos</a>
-              <a class="ca-item" href="#modulo-7">💰 Robos &amp; Secuestros</a>
-              <a class="ca-item" href="#modulo-7">🌿 Drogas &amp; Contrabando</a>
-              <a class="ca-item" href="#modulo-7">💀 CK &amp; PK</a>
-              <a class="ca-item" href="#modulo-8">📜 TYC · Términos y condiciones</a>
-            </div>
-          </div>
+      <div class="layout">
+        <aside class="indice">
+          <h2>Índice normativo</h2>
+          <a href="#modulo-1">1 · Roleplay y comunicación</a>
+          <a href="#modulo-2">2 · Identidad y DMV</a>
+          <a href="#modulo-3">3 · Zonas seguras y vialidad</a>
+          <a href="#modulo-4">4 · Salud y respawn</a>
+          <a href="#modulo-5">5 · Economía y trabajos</a>
+          <a href="#modulo-6">6 · Fuerza pública y justicia</a>
+          <a href="#modulo-7">7 · Criminalidad y armamento</a>
+          <a href="#modulo-8">8 · Reportes y sanciones</a>
         </aside>
 
-        <div class="ca-main">
-          <!-- BANNER -->
-          <div class="ca-banner">
-            <img src="/photos/foto2.png" alt="Banner de Medellín Roleplay" onerror="this.style.display='none'" />
-          </div>
-
-          <div class="ca-titulo"><span class="lampara">💡</span> Medellín RP ©</div>
-
-          <div class="ca-aclaracion">
-            <h3>🟡 Aclaración de Uso</h3>
-            <p>No todas las situaciones pueden estar escritas en la normativa. Por lo tanto, los usuarios deben actuar con <strong>lógica y buen juicio</strong> dentro del roleplay. Si una acción no está específicamente prohibida, pero puede afectar la experiencia de otros jugadores o ir en contra del orden del servidor, el staff podrá sancionar según su criterio.</p>
-            <p>En caso de duda sobre si una acción es correcta o no dentro del roleplay, <strong>los jugadores deben consultar con el staff antes de llevarla a cabo.</strong></p>
-          </div>
-
-          <!-- TARJETAS -->
-          <div class="ca-tarjetas">
-            <a class="ca-tarjeta" href="#modulo-1">
-              <img src="/photos/foto3.png" alt="" />
-              <span>📖 Introducción</span>
-            </a>
-            <a class="ca-tarjeta" href="#modulo-5">
-              <img src="/photos/foto4.png" alt="" />
-              <span>🛒 Tienda</span>
-            </a>
-            <a class="ca-tarjeta" href="#modulo-2">
-              <img src="/photos/foto5.png" alt="" />
-              <span>📜 Normativa</span>
-            </a>
-          </div>
-
-          <div class="ca-contenido-layout">
-            <div class="contenido">
-              <!-- Indicador animado del índice (se mantiene) -->
-              <div class="indice-lista" id="indice-lista" style="display:none">
-                <span class="indice-indicador" id="indice-indicador"></span>
-                <a href="#modulo-1">1</a><a href="#modulo-2">2</a><a href="#modulo-3">3</a><a href="#modulo-4">4</a><a href="#modulo-5">5</a><a href="#modulo-6">6</a><a href="#modulo-7">7</a><a href="#modulo-8">8</a>
-              </div>
+        <div class="contenido">
           <!-- MÓDULO 1 -->
           <section class="modulo" id="modulo-1">
             <div class="modulo-cabecera">
@@ -1106,103 +980,8 @@
               Última actualización: noviembre de 2026.
             </p>
           </div>
-            </div><!-- /contenido -->
-
-            <!-- "EN ESTA PÁGINA" a la derecha -->
-            <aside class="ca-right">
-              <h4>En esta página</h4>
-              <a href="#modulo-1">⚔️ Enfrentamientos</a>
-              <a href="#modulo-7">🤝 Rehenes y Negociaciones</a>
-              <a href="#modulo-8">📜 Disposiciones generales</a>
-            </aside>
-          </div><!-- /ca-contenido-layout -->
-
-        </div><!-- /ca-main -->
-      </div><!-- /ca-layout -->
+        </div>
+      </div>
     </main>
-
-    <script>
-      /* ===== ÍNDICE ANIMADO: resalta el módulo visible y desliza el indicador ===== */
-      (function () {
-        const lista = document.getElementById("indice-lista");
-        const indicador = document.getElementById("indice-indicador");
-        if (!lista || !indicador) return;
-
-        const enlaces = [...lista.querySelectorAll("a")];
-        const modulos = enlaces
-          .map((a) => document.querySelector(a.getAttribute("href")))
-          .filter(Boolean);
-        if (!modulos.length) return;
-
-        function moverIndicador(enlace) {
-          if (!enlace) { indicador.style.opacity = "0"; return; }
-          const top = enlace.offsetTop;
-          const alto = enlace.offsetHeight;
-          indicador.style.opacity = "1";
-          indicador.style.height = alto + "px";
-          indicador.style.transform = `translateY(${top}px)`;
-        }
-
-        function activar(id) {
-          enlaces.forEach((a) => {
-            const esActivo = a.getAttribute("href") === "#" + id;
-            a.classList.toggle("activo", esActivo);
-            if (esActivo) moverIndicador(a);
-          });
-          modulos.forEach((m) => m.classList.toggle("activo", m.id === id));
-        }
-
-        // IntersectionObserver: detecta qué módulo está en pantalla
-        const observer = new IntersectionObserver(
-          (entradas) => {
-            const visibles = entradas
-              .filter((e) => e.isIntersecting)
-              .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-            if (visibles.length) activar(visibles[0].target.id);
-          },
-          { rootMargin: "-20% 0px -65% 0px", threshold: [0, 0.25, 0.5, 1] },
-        );
-        modulos.forEach((m) => observer.observe(m));
-
-        // Al hacer clic, activar de inmediato (la animación se ve al bajar)
-        enlaces.forEach((a) =>
-          a.addEventListener("click", () => activar(a.getAttribute("href").slice(1))),
-        );
-
-        activar(modulos[0].id);
-        window.addEventListener("resize", () => {
-          const activo = lista.querySelector("a.activo");
-          if (activo) moverIndicador(activo);
-        });
-      })();
-
-      /* Toggle de la sección NORMATIVAS en el sidebar */
-      (function () {
-        const toggle = document.getElementById("toggle-normativas");
-        const grupo = document.getElementById("grupo-normativas");
-        if (toggle && grupo) {
-          toggle.addEventListener("click", () => {
-            grupo.classList.toggle("abierto");
-            toggle.textContent = grupo.classList.contains("abierto")
-              ? "📕 NORMATIVAS ▾"
-              : "📕 NORMATIVAS ▸";
-          });
-        }
-        /* Resaltar item del sidebar según módulo visible */
-        const items = [...document.querySelectorAll(".ca-item")];
-        const observer2 = new IntersectionObserver(
-          (entradas) => {
-            const visibles = entradas.filter((e) => e.isIntersecting);
-            if (!visibles.length) return;
-            const id = visibles[0].target.id;
-            items.forEach((a) =>
-              a.classList.toggle("activo", a.getAttribute("href") === "#" + id)
-            );
-          },
-          { rootMargin: "-20% 0px -65% 0px" },
-        );
-        document.querySelectorAll(".modulo").forEach((m) => observer2.observe(m));
-      })();
-    </script>
   </body>
 </html>
