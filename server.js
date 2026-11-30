@@ -34,8 +34,18 @@ const ROL_VERIFICADO = "1561032118962880570";
 const ROL_NO_VERIFICADO = "1561032118962880569";
 const CANAL_WHITELIST = "1565815040077205674";
 const ROL_STAFF_WHITELIST = "1561032119013351437";
-const ROL_FUNDACION = "1561032119029989388";
-const ROL_STAFF = "1561032119013351437";
+// Se aceptan los IDs del servidor actual (bot moderno) y los legacy,
+// para que Fundación/Staff no queden fuera si el rol cambió de ID.
+const ROLES_FUNDACION = new Set([
+  "1508156676350673017", // bot moderno
+  "1561032119029989388", // legacy
+]);
+const ROLES_STAFF = new Set([
+  "1510018366964891829", // bot moderno
+  "1561032119013351437", // legacy (también staff de whitelist)
+]);
+const ROL_FUNDACION = "1508156676350673017";
+const ROL_STAFF = "1510018366964891829";
 const ROLES_POLICIA = new Set([
   "1561032118975598743",
   "1561032118975598744",
@@ -631,7 +641,8 @@ async function exigirFundacion(req, res) {
       res.status(403).json({ redirect: "/no-estas-en-el-servidor.html" });
       return false;
     }
-    if (!roles.includes(ROL_FUNDACION) && !roles.includes(ROL_STAFF)) {
+    const autorizado = roles.some((rol) => ROLES_FUNDACION.has(String(rol)) || ROLES_STAFF.has(String(rol)));
+    if (!autorizado) {
       res.status(403).json({ error: "No tienes el rol autorizado para acceder al panel administrativo." });
       return false;
     }
@@ -965,8 +976,8 @@ app.get("/api/usuario", async (req, res) => {
     return res.json({
       autenticado: true,
       usuario: req.session.usuario,
-      fundacionAutorizada: rolesActualizados.includes(ROL_FUNDACION),
-      staffAutorizado: rolesActualizados.includes(ROL_STAFF),
+      fundacionAutorizada: rolesActualizados.some((rol) => ROLES_FUNDACION.has(String(rol))),
+      staffAutorizado: rolesActualizados.some((rol) => ROLES_STAFF.has(String(rol))),
       policialAutorizado: rolesActualizados.some((rol) => ROLES_POLICIA.has(String(rol))),
       estaEnServidor,
       redireccion: tieneWhitelistPendiente ? "/whitelist-pendiente.html" : null,
