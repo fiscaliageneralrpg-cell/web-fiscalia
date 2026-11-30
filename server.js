@@ -6,6 +6,7 @@ require("dotenv").config();
 
 const { pool, probarConexion, buscarUsuarioPorDiscord } = require("./db");
 const raw = require("./database-raw");
+const wa = require("./whatsapp-store");
 
 const CANAL_PUBLICACION_ENCUESTAS = process.env.CANAL_PUBLICACION_ENCUESTAS || "1507918744645668975";
 const CANAL_LOG_TWITTER = process.env.CANAL_LOG_TWITTER || "1539432339413799042";
@@ -2455,33 +2456,44 @@ async function solicitarApiVehiculos(req, metodo = "GET", cuerpo = null, sufijo 
 app.get("/api/vehiculos", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
-    const resultado = await solicitarApiVehiculos(req, "GET");
-    return res.status(resultado.estado).json(resultado.datos);
+    const id = req.session.usuario.id;
+    const [vehiculos, inventario] = await Promise.all([
+      raw.vehiculos(id),
+      raw.inventarioUsuario(id),
+    ]);
+    return res.json({ correcto: true, origen: "mysql", vehiculos, inventario });
   } catch (error) {
     console.error("[API VEHICULOS GET]", error.message);
-    return res.status(error.statusCode || 500).json({ error: error.message });
+    return res.status(500).json({ error: "No se pudieron cargar los vehículos desde MySQL." });
   }
 });
 
 app.post("/api/vehiculos", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
-    const resultado = await solicitarApiVehiculos(req, "POST", req.body);
-    return res.status(resultado.estado).json(resultado.datos);
+    const id = req.session.usuario.id;
+    const { itemId, placa } = req.body || {};
+    if (!/^[A-Za-z0-9-]{3,10}$/.test(String(placa || ""))) {
+      return res.status(400).json({ error: "Placa inválida." });
+    }
+    const inventario = await raw.inventarioUsuario(id);
+    const item = inventario.find((x) => String(x?.itemId || x?.id) === String(itemId));
+    const vehiculo = await raw.registrarVehiculo(id, itemId, placa, item?.nombre || "Vehículo");
+    return res.json({ correcto: true, origen: "mysql", vehiculo });
   } catch (error) {
     console.error("[API VEHICULOS POST]", error.message);
-    return res.status(error.statusCode || 500).json({ error: error.message });
+    return res.status(500).json({ error: "No se pudo registrar el vehículo en MySQL." });
   }
 });
 
 app.delete("/api/vehiculos/:id", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
-    const resultado = await solicitarApiVehiculos(req, "DELETE", null, `/${encodeURIComponent(req.params.id)}`);
-    return res.status(resultado.estado).json(resultado.datos);
+    await raw.eliminarVehiculo(req.session.usuario.id, req.params.id);
+    return res.json({ correcto: true, origen: "mysql" });
   } catch (error) {
     console.error("[API VEHICULOS DELETE]", error.message);
-    return res.status(error.statusCode || 500).json({ error: error.message });
+    return res.status(500).json({ error: "No se pudo eliminar el vehículo de MySQL." });
   }
 });
 
@@ -2537,6 +2549,93 @@ app.get("/api/comportamiento", async (req, res) => {
   } catch (error) {
     console.error("[API COMPORTAMIENTO]", error.message);
     return res.status(500).json({ error: "No se pudo consultar el comportamiento." });
+  }
+});
+
+/* ===================== WHATSAPP (MySQL) ===================== */
+
+// Obtener cuenta + chats del usuario (o verificar si un número está registrado)
+app.get("/api/whatsapp", async (req, res) => {
+  if (!exigirSesion(req, res)) return;
+  try {
+    const verificar = String(req.query.verificar || "").trim();
+    if (verificar) {
+      const registrado = await wa.numeroRegistrado(verificar);
+      return res.json({
+        correcto: true,
+        registrado: Boolean(registrado),
+        numero: wa.normalizarNumero(verificar),
+        cuenta: registrado ? {
+          numero: registrado.numero,
+          nombre: registrado.nombre || "",
+          foto: registrado.foto || "",
+        } : null,
+      });
+    }
+    const estado = await wa.obtenerEstado(req.session.usuario.id);
+    return res.json({ correcto: true, origen: "mysql", ...estado });
+  } catch (error) {
+    console.error("[API WHATSAPP GET]", error.message);
+    return res.status(500).json({ error: "No se pudo leer WhatsApp desde MySQL." });
+  }
+});
+
+// Lista de números registrados (para validar contactos)
+app.get("/api/whatsapp/numeros", async (req, res) => {
+  if (!exigirSesion(req, res)) return;
+  try {
+    const numeros = await wa.numerosRegistrados();
+    return res.json({ correcto: true, numeros });
+  } catch (error) {
+    return res.status(500).json({ error: "No se pudieron listar los números." });
+  }
+});
+
+// Guardar cuenta + chats. Valida que todo chat tenga un número registrado.
+app.post("/api/whatsapp", async (req, res) => {
+  if (!exigirSesion(req, res)) return;
+  try {
+    const { cuenta, chats } = req.body || {};
+    const numeroPropio = cuenta ? wa.normalizarNumero(cuenta.numero) : null;
+
+    if (cuenta && !wa.numeroValido(numeroPropio)) {
+      return res.status(400).json({ error: "Número de WhatsApp inválido (debe tener 10 dígitos y empezar por 3)." });
+    }
+
+    // Validar que cada contacto esté registrado
+    const chatsValidos = [];
+    for (const chat of (Array.isArray(chats) ? chats : [])) {
+      const numero = wa.normalizarNumero(chat?.numero);
+      if (!wa.numeroValido(numero)) continue;
+      if (numero === numeroPropio) continue;
+      const registrado = await wa.numeroRegistrado(numero);
+      if (!registrado) {
+        console.log(`[WHATSAPP] Número no registrado rechazado: ${numero}`);
+        continue; // no se guarda el contacto con número no registrado
+      }
+      chatsValidos.push({
+        ...chat,
+        numero,
+        nombre: registrado.nombre || chat.nombre || "Sin nombre",
+        foto: registrado.foto || chat.foto || "",
+      });
+    }
+
+    await wa.guardarEstado(req.session.usuario.id, cuenta, chatsValidos);
+    return res.json({ correcto: true, origen: "mysql", guardados: chatsValidos.length });
+  } catch (error) {
+    console.error("[API WHATSAPP POST]", error.message);
+    return res.status(500).json({ error: "No se pudo guardar WhatsApp en MySQL." });
+  }
+});
+
+app.delete("/api/whatsapp", async (req, res) => {
+  if (!exigirSesion(req, res)) return;
+  try {
+    await wa.borrarEstado(req.session.usuario.id);
+    return res.json({ correcto: true });
+  } catch (error) {
+    return res.status(500).json({ error: "No se pudo borrar WhatsApp." });
   }
 });
 
