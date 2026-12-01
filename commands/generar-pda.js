@@ -16,7 +16,7 @@ const { Canvas, loadImage } = require("skia-canvas");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { pool } = require("../database/mysql");
+const { pool } = require("../mysql-helper");
 let ROL_BOMBEROS = "";
 let ROLES_POLICIA = [
   "1561032118975598743", // Policía Nacional de Colombia
