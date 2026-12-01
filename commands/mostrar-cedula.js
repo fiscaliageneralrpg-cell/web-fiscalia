@@ -22,7 +22,7 @@ const {
 const { createCanvas, loadImage } = require("canvas");
 const fs = require("fs");
 const path = require("path");
-const { pool } = require("../database/mysql");
+const { pool } = require("../mysql-helper");
 const { generarPlantilla } = require("../utils/generar-plantilla-cedula");
 
 const EMOJI_ESPERA = "<:8810datetime:1538599244678692934>";
