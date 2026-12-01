@@ -100,6 +100,26 @@ async function saldo(discordId) {
   return arr.find((s) => String(s?.discordId) === String(discordId)) || null;
 }
 
+/** Expediente completo desde los JSON del bot (fuente real). */
+async function expediente(discordId) {
+  const [arrestos, antecedentes, multas] = await Promise.all([
+    leer("arrestos.json", []),
+    leer("antecedentes.json", []),
+    leer("multas.json", []),
+  ]);
+  const filtrar = (arr) => (Array.isArray(arr) ? arr : Object.values(arr || {}))
+    .filter((r) => String(r?.discordId || r?.discord_id) === String(discordId));
+  const a = filtrar(arrestos);
+  const ant = filtrar(antecedentes);
+  const m = filtrar(multas);
+  return {
+    arrestos: a,
+    antecedentes: ant,
+    multas: m,
+    conteos: { arrestos: a.length, antecedentes: ant.length, multas: m.length, ordenes: 0 },
+  };
+}
+
 async function vehiculos(discordId) {
   const datos = await leer("vehiculos.json", []);
   const arr = Array.isArray(datos) ? datos : Object.values(datos || {});
@@ -398,6 +418,7 @@ module.exports = {
   catalogo, comportamiento, trabajos, encuestas, encuesta, alertas, usuarios, saldo,
   vehiculos, inventarioUsuario, registrarVehiculo, eliminarVehiculo,
   registrarArresto,
+  expediente,
   operacionNequi,
   addMoney, removeMoney, addNota, addSancion, addItem, addTrabajo,
   deleteItem, deleteNota, deleteSancion, deleteTrabajo,
