@@ -109,6 +109,7 @@ async function iniciarWatcher() {
         const remoto = parsear(f.contenido, null);
         if (JSON.stringify(remoto) !== JSON.stringify(cache.get(nombre))) {
           cache.set(nombre, remoto);
+          // Sin log: los cambios son normales y repetidos, solo se aplican.
         }
       }
     } catch {}
