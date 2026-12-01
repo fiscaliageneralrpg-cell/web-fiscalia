@@ -1013,45 +1013,65 @@ function ejecutarEnCola(trabajo) {
   return siguiente;
 }
 
+/* ===== SALDOS: FUENTE = TABLA MySQL `saldos` (sin archivos) =====
+   `leerSaldo()` devuelve una caché que se carga desde SELECT * FROM saldos.
+   `escribirSaldo()` persiste cada fila con INSERT ... ON DUPLICATE KEY UPDATE
+   en la tabla `saldos` y también en bot_data_archivos para que la web vea
+   exactamente lo mismo. */
+let saldosCache = [];
+
+async function cargarSaldosDesdeMySQL() {
+  await asegurarTablasSaldos();
+  const [filas] = await pool.execute(
+    "SELECT discord_id, billetera, banco, numero_tarjeta, actualizado_en FROM saldos",
+  );
+  saldosCache = filas.map((f) => ({
+    discordId: String(f.discord_id),
+    billetera: Number(f.billetera || 0),
+    banco: Number(f.banco || 0),
+    numeroTarjeta: f.numero_tarjeta || null,
+    actualizadoEn: f.actualizado_en || null,
+  }));
+  return saldosCache.length;
+}
+
 function leerSaldo() {
-  const datos = dataStore.get("saldo.json", []);
-  return Array.isArray(datos) ? datos : Object.values(datos || {});
+  // Viene de la tabla `saldos` (cargada por cargarSaldosDesdeMySQL / watcher).
+  return saldosCache;
 }
 
 function escribirSaldo(datos) {
-  // Persistir en la tabla genérica y, además, reflejar en la tabla `saldos`
-  // que consume la web (sin depender de archivos locales).
-  const promesa = dataStore.set("saldo.json", datos);
-  promesa
-    .then(async () => {
-      if (!columnasSaldosConocidas) await asegurarTablasSaldos();
-      let n = 0;
-      for (const saldo of registrosDeSaldo(datos)) {
-        if (!saldo?.discordId) continue;
-        await sincronizarSaldoConWeb(saldo);
-        n++;
-      }
-      if (n) console.log(`💰 [SALDOS] ${n} cuenta(s) actualizada(s) en MySQL.`);
-    })
-    .catch((error) => console.error("[SALDOS] Error reflejando en MySQL:", error.message));
+  const registros = registrosDeSaldo(datos);
+  saldosCache = registros.map((s) => ({
+    discordId: String(s.discordId),
+    billetera: Number(s.billetera || 0),
+    banco: Number(s.banco || 0),
+    numeroTarjeta: s.numeroTarjeta || s.numero_tarjeta || null,
+    actualizadoEn: s.actualizadoEn || s.actualizado_en || new Date().toISOString(),
+  }));
+  const promesa = (async () => {
+    await asegurarTablasSaldos();
+    for (const s of saldosCache) {
+      await pool.execute(
+        `INSERT INTO saldos (discord_id, billetera, banco, numero_tarjeta, actualizado_en)
+         VALUES (?, ?, ?, ?, NOW())
+         ON DUPLICATE KEY UPDATE billetera=VALUES(billetera), banco=VALUES(banco),
+                                numero_tarjeta=VALUES(numero_tarjeta), actualizado_en=NOW()`,
+        [s.discordId, s.billetera, s.banco, s.numeroTarjeta],
+      );
+    }
+    // Espejo para la web
+    await dataStore.set("saldo.json", saldosCache);
+  })()
+    .then(() => console.log(`💰 [SALDOS] ${saldosCache.length} cuenta(s) guardada(s) en tabla saldos.`))
+    .catch((error) => console.error("[SALDOS] Error guardando en MySQL:", error.message));
   return promesa;
 }
 
 async function sincronizarSaldosIniciales() {
-  await asegurarTablasSaldos();
-  if (!dataStore.tiene("saldo.json")) {
-    console.warn("⚠️ [SALDOS] No hay saldos en MySQL. Todavía nadie ha usado /saldo.");
-    return 0;
-  }
-  const saldos = registrosDeSaldo(leerSaldo());
-  let cantidad = 0;
-  for (const saldo of saldos) {
-    if (!saldo?.discordId) continue;
-    await sincronizarSaldoConWeb(saldo);
-    cantidad++;
-  }
-  console.log(`✅ [SALDOS] ${cantidad} cuenta(s) sincronizada(s) desde MySQL.`);
-  return cantidad;
+  const n = await cargarSaldosDesdeMySQL();
+  console.log(`✅ [SALDOS] ${n} cuenta(s) leídas desde la tabla saldos (MySQL).`);
+  return n;
 }
 
 // ============================================================================
@@ -1155,24 +1175,18 @@ const INTERVALO_SALDOS_MS = 5000;
 
 async function sincronizarSaldosWatcher() {
   try {
-    if (!dataStore.tiene("saldo.json")) return;
-    if (!columnasSaldosConocidas) await asegurarTablasSaldos();
-    const saldos = registrosDeSaldo(leerSaldo());
-    for (const saldo of saldos) {
-      if (!saldo?.discordId) continue;
-      await sincronizarSaldoConWeb(saldo);
-    }
+    // Recargar desde la tabla saldos para reflejar cambios que haga la web
+    await cargarSaldosDesdeMySQL();
   } catch (error) {
-    console.error("[SALDOS] Error sincronizando con MySQL:", error.message);
+    console.error("[SALDOS] Error recargando desde MySQL:", error.message);
   }
 }
 
 function iniciarWatcherSaldos() {
-  console.log("[SALDOS] Watchers de MySQL iniciado (fuente: bot_data_archivos -> saldos).");
+  console.log("[SALDOS] Watcher iniciado (fuente: tabla `saldos` en MySQL).");
   asegurarTablasSaldos().finally(() => {
     sincronizarSaldosWatcher();
     setInterval(sincronizarSaldosWatcher, INTERVALO_SALDOS_MS);
-    console.log("[SALDOS] Watcher iniciado: lee data/saldo.json cada 1s y guarda en MySQL");
   });
 }
 
