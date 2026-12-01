@@ -1175,7 +1175,11 @@ async function sincronizarSaldosIniciales() {
 // ============================================================================
 let columnasSaldosConocidas = null;
 
+let tablasSaldosYaAnunciadas = false;
+
 async function asegurarTablasSaldos() {
+  // Las tablas ya se crearon en el arranque; no repetir DDL en cada ciclo.
+  if (tablasSaldosYaAnunciadas && columnasSaldosConocidas) return;
   try {
     await pool.execute(
       `CREATE TABLE IF NOT EXISTS saldos (
@@ -1221,7 +1225,10 @@ async function asegurarTablasSaldos() {
     }
     const [filas] = await pool.query("SHOW COLUMNS FROM saldos");
     columnasSaldosConocidas = new Set(filas.map((fila) => String(fila.Field)));
-    console.log(`[MYSQL] Tablas listas. Columnas de saldos: ${[...columnasSaldosConocidas].join(", ")}`);
+    if (!tablasSaldosYaAnunciadas) {
+      tablasSaldosYaAnunciadas = true;
+      console.log(`[MYSQL] Tablas listas. Columnas de saldos: ${[...columnasSaldosConocidas].join(", ")}`);
+    }
   } catch (error) {
     console.error("[MYSQL] No se pudieron crear/verificar las tablas:", error.message);
   }
