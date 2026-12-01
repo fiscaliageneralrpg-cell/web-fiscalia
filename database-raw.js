@@ -142,6 +142,61 @@ async function eliminarVehiculo(discordId, id) {
   return { correcto: true };
 }
 
+// --- ARRESTOS (panel policial) ---
+async function registrarArresto({ discordId, delitos, imagenBase64, oficialId, oficial }) {
+  const usuarios = await leer("usuarios.json", {});
+  const ciudadano = usuarios[String(discordId)] || {};
+  const nombreCiudadano = `${ciudadano.nombres || ""} ${ciudadano.apellidos || ""}`.trim() || "Ciudadano";
+  const fecha = new Date().toISOString();
+  const registro = {
+    id: `WEB-AR-${Date.now()}`,
+    discordId: String(discordId),
+    nuip: ciudadano.nuip || null,
+    ciudadano: nombreCiudadano,
+    delitos: (Array.isArray(delitos) ? delitos : []).map((d) => ({ delito: String(d) })),
+    oficialId: String(oficialId || ""),
+    oficial: oficial || `Oficial ${oficialId || ""}`,
+    fecha,
+    fotoUrl: null,
+    imagenBase64: String(imagenBase64 || ""),
+    origen: "panel_policial_web",
+  };
+
+  // 1) Guardar en el JSON que lee el bot (para que aparezca en Discord/PDA)
+  const arrestos = await leer("arrestos.json", []);
+  const arrA = Array.isArray(arrestos) ? arrestos : Object.values(arrestos || {});
+  arrA.push(registro);
+  await escribir("arrestos.json", arrA);
+
+  // 2) Antecedente equivalente (el bot lo usa para el expediente)
+  const antecedentes = await leer("antecedentes.json", []);
+  const arrAnt = Array.isArray(antecedentes) ? antecedentes : Object.values(antecedentes || {});
+  arrAnt.push({
+    arrestoId: registro.id,
+    discordId: registro.discordId,
+    nuip: registro.nuip,
+    ciudadano: registro.ciudadano,
+    delitos: registro.delitos,
+    fecha: registro.fecha,
+    fotoUrl: null,
+  });
+  await escribir("antecedentes.json", arrAnt);
+
+  // 3) Espejo en tablas MySQL
+  const registroId = `${registro.id}-${fecha}`;
+  const descripcion = registro.delitos.map((d) => d.delito).join(", ");
+  for (const tabla of ["expediente_arrestos", "expediente_antecedentes"]) {
+    await pool.execute(
+      `INSERT INTO ${tabla} (registro_id, discord_id, nuip, ciudadano, descripcion, fecha, estado, payload)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion), payload=VALUES(payload)`,
+      [registroId, registro.discordId, registro.nuip, registro.ciudadano, descripcion, new Date(fecha), "activo", JSON.stringify(registro)],
+    );
+  }
+
+  return { correcto: true, registro };
+}
+
 // ============ ESCRITURAS (escriben el JSON que lee el bot) ============
 
 async function actualizarSaldo(discordId, tipoDinero, delta) {
@@ -175,6 +230,51 @@ async function addMoney(discordId, tipoDinero, monto) {
 }
 async function removeMoney(discordId, tipoDinero, monto) {
   return actualizarSaldo(discordId, tipoDinero, -Math.abs(Number(monto)));
+}
+
+/** Operación Nequi directa en MySQL (depositar/retirar/transferir). */
+async function operacionNequi(discordId, tipo, monto, destinoId) {
+  const montoNumero = Number(monto);
+  if (!Number.isFinite(montoNumero) || montoNumero <= 0) {
+    throw Object.assign(new Error("Monto inválido."), { statusCode: 400 });
+  }
+  const saldos = await leer("saldo.json", []);
+  const arr = Array.isArray(saldos) ? saldos : Object.values(saldos || {});
+  const obtener = (id) => arr.find((s) => String(s?.discordId) === String(id));
+  const crear = (id) => {
+    const fila = { discordId: String(id), billetera: 0, banco: 0, numeroTarjeta: null, actualizadoEn: new Date().toISOString() };
+    arr.push(fila);
+    return fila;
+  };
+  const yo = obtener(discordId) || crear(discordId);
+
+  if (tipo === "depositar") {
+    yo.billetera = Number(yo.billetera || 0) + montoNumero;
+  } else if (tipo === "retirar") {
+    if (Number(yo.billetera || 0) < montoNumero) throw Object.assign(new Error("Saldo insuficiente."), { statusCode: 400 });
+    yo.billetera = Number(yo.billetera || 0) - montoNumero;
+  } else if (tipo === "transferir") {
+    if (!destinoId) throw Object.assign(new Error("Falta el destinatario."), { statusCode: 400 });
+    if (Number(yo.banco || 0) < montoNumero) throw Object.assign(new Error("Saldo insuficiente en Nequi."), { statusCode: 400 });
+    yo.banco = Number(yo.banco || 0) - montoNumero;
+    const otro = obtener(destinoId) || crear(destinoId);
+    otro.banco = Number(otro.banco || 0) + montoNumero;
+    otro.actualizadoEn = new Date().toISOString();
+  } else {
+    throw Object.assign(new Error("Tipo de operación no válido."), { statusCode: 400 });
+  }
+  yo.actualizadoEn = new Date().toISOString();
+  await escribir("saldo.json", arr);
+
+  // Espejo en tabla saldos
+  for (const fila of arr) {
+    await pool.execute(
+      `INSERT INTO saldos (discord_id, billetera, banco, actualizado_en) VALUES (?, ?, ?, NOW())
+       ON DUPLICATE KEY UPDATE billetera=VALUES(billetera), banco=VALUES(banco), actualizado_en=NOW()`,
+      [String(fila.discordId), Number(fila.billetera || 0), Number(fila.banco || 0)],
+    );
+  }
+  return { correcto: true, origen: "mysql", saldo: { billetera: yo.billetera, banco: yo.banco } };
 }
 
 async function addNota(discordId, contenido, autorId, autorTag) {
@@ -297,6 +397,8 @@ module.exports = {
   leer, escribir,
   catalogo, comportamiento, trabajos, encuestas, encuesta, alertas, usuarios, saldo,
   vehiculos, inventarioUsuario, registrarVehiculo, eliminarVehiculo,
+  registrarArresto,
+  operacionNequi,
   addMoney, removeMoney, addNota, addSancion, addItem, addTrabajo,
   deleteItem, deleteNota, deleteSancion, deleteTrabajo,
 };
