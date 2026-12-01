@@ -7,6 +7,7 @@ require("dotenv").config();
 const { pool, probarConexion, buscarUsuarioPorDiscord } = require("./db");
 const raw = require("./database-raw");
 const wa = require("./whatsapp-store");
+const discordAcciones = require("./discord-acciones");
 
 const CANAL_PUBLICACION_ENCUESTAS = process.env.CANAL_PUBLICACION_ENCUESTAS || "1507918744645668975";
 const CANAL_LOG_TWITTER = process.env.CANAL_LOG_TWITTER || "1539432339413799042";
@@ -1045,27 +1046,27 @@ app.get("/api/policial/cedula/:nuip", async (req, res) => {
   }
 });
 
-// Devuelve el ciudadano con su expediente completo (JSON del bot).
+// Devuelve el ciudadano con su expediente completo DESDE MYSQL.
 async function responderCiudadanoCompleto(res, ciudadano) {
   const discordId = String(ciudadano.discord_id || "");
   if (!discordId) return res.status(404).json({ error: "La cédula no está vinculada a un Discord." });
-  let expediente = { arrestos: [], antecedentes: [], multas: [] };
-  if (process.env.NEQUI_API_URL && process.env.NEQUI_API_KEY) {
-    try {
-      const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-      const respuestaBot = await fetch(`${baseApi}/api/expediente/${discordId}`, {
-        headers: { "X-Nequi-Key": process.env.NEQUI_API_KEY },
-        signal: AbortSignal.timeout(8000),
-      });
-      if (respuestaBot.ok) {
-        const datosBot = await respuestaBot.json();
-        expediente = datosBot.expediente || expediente;
-      }
-    } catch (e) {
-      console.warn("[API PDA NUIP] No se pudo leer expediente del bot:", e.message);
-    }
-  }
-  return res.json({ correcto: true, discordId, ciudadano, expediente });
+  const leer = async (tabla) => {
+    const [filas] = await pool.execute(
+      `SELECT payload FROM ${tabla} WHERE discord_id = ? ORDER BY fecha DESC`,
+      [discordId],
+    );
+    return filas.map((f) => (typeof f.payload === "string" ? JSON.parse(f.payload) : f.payload));
+  };
+  const [arrestos, antecedentes, multas] = await Promise.all([
+    leer("expediente_arrestos"),
+    leer("expediente_antecedentes"),
+    leer("expediente_multas"),
+  ]);
+  const expediente = {
+    arrestos, antecedentes, multas,
+    conteos: { arrestos: arrestos.length, antecedentes: antecedentes.length, multas: multas.length, ordenes: 0 },
+  };
+  return res.json({ correcto: true, origen: "mysql", discordId, ciudadano, expediente });
 }
 
 // Búsqueda única del PDA: acepta número de cédula, placa o nombre.
@@ -1178,7 +1179,40 @@ app.post("/api/policial/arresto", async (req, res) => {
       oficial: req.session.usuario.nombre || req.session.usuario.username,
     });
     console.log(`[PDA] Arresto registrado en MySQL por ${req.session.usuario.id} -> ${discordId}`);
-    return res.json({ correcto: true, origen: "mysql", registro: resultado.registro });
+
+    // Publicar en el canal policial y dar el rol de Antecedentes (vía bot de la web)
+    let publicacion = null;
+    let rol = null;
+    try {
+      publicacion = await discordAcciones.publicarArresto({
+        discordId,
+        nombre: resultado.registro.ciudadano,
+        nuip: resultado.registro.nuip,
+        delitos: delitos,
+        oficial: req.session.usuario.nombre || req.session.usuario.username,
+        oficialId: req.session.usuario.id,
+        registroId: resultado.registro.id,
+        fecha: resultado.registro.fecha,
+        imagenBase64,
+      });
+      if (publicacion.fotoUrl) {
+        resultado.registro.fotoUrl = publicacion.fotoUrl;
+        // actualizar fotoUrl en los JSON y tablas
+        const arrestos = await raw.leer("arrestos.json", []);
+        await raw.escribir("arrestos.json", (Array.isArray(arrestos) ? arrestos : []).map((r) => r.id === resultado.registro.id ? { ...r, fotoUrl: publicacion.fotoUrl } : r));
+        await pool.execute("UPDATE expediente_arrestos SET payload = JSON_SET(payload, '$.fotoUrl', ?) WHERE registro_id LIKE ?", [publicacion.fotoUrl, resultado.registro.id + "%"]);
+      }
+    } catch (error) {
+      console.warn(`[PDA] No se pudo publicar en el canal: ${error.message}`);
+    }
+    try {
+      rol = await discordAcciones.darRolAntecedentes(discordId);
+      console.log(`[PDA] Rol Antecedentes para ${discordId}: ${rol.correcto ? "OK" : rol.error}`);
+    } catch (error) {
+      console.warn(`[PDA] No se pudo dar el rol: ${error.message}`);
+    }
+
+    return res.json({ correcto: true, origen: "mysql", registro: resultado.registro, publicacion, rol });
   } catch (error) {
     console.error("[API PDA ARRESTO]", error.message);
     return res.status(500).json({ error: "No se pudo registrar el arresto en MySQL: " + error.message });
