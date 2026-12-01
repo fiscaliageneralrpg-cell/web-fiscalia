@@ -27,6 +27,9 @@ const pool = mysql.createPool({
 });
 const dataStore = require("./data-store");
 dataStore.setPool(pool);
+// Parche fs global: todos los comandos que lean data/*.json lo harán desde MySQL
+const mysqlHelper = require("./mysql-helper");
+mysqlHelper.instalarParcheFs();
 
 async function probarConexionMySQL() {
   const c = await pool.getConnection();
@@ -2309,6 +2312,9 @@ client.once(Events.ClientReady, async (c) => {
   );
   await dataStore.iniciar().catch((error) =>
     console.error("[DATA-STORE] No se pudo cargar la caché:", error.message),
+  );
+  await mysqlHelper.cargarCache().catch((error) =>
+    console.error("[MYSQL-HELPER] No se pudo cargar la caché fs:", error.message),
   );
   // Vigilar cambios que la web haga en MySQL y reflejarlos en la caché del bot.
   // Si el data-store desplegado es viejo (no trae iniciarWatcher), se instala
