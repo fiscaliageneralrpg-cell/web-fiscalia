@@ -14,12 +14,114 @@ const {
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
-const { sincronizarExpedienteConWeb } = require("./database/sincronizar-expediente");
-const { sincronizarDataGeneral } = require("./database/sincronizar-data-general");
-const dataStore = require("./database/data-store");
-// Redirigir TODAS las lecturas/escrituras de data/*.json a MySQL desde ahora,
-// antes de cargar los comandos (que usan fs directo).
-dataStore.instalarParcheFs();
+
+/* ===== MYSQL DIRECTO (sin carpeta database/) ===== */
+const mysql = require("mysql2/promise");
+const pool = mysql.createPool({
+  host: process.env.MYSQL_HOST || "2.56.246.128",
+  port: Number(process.env.MYSQL_PORT || 3306),
+  database: process.env.MYSQL_DATABASE || "s61796_medellin",
+  user: process.env.MYSQL_USER || "u61796_rJwfDT6PRv",
+  password: process.env.MYSQL_PASSWORD || "jkP5qyB7p3b12+O@mw4ZiDKE",
+  waitForConnections: true, connectionLimit: 10, queueLimit: 0, charset: "utf8mb4",
+});
+const dataStore = require("./data-store");
+dataStore.setPool(pool);
+
+async function probarConexionMySQL() {
+  const c = await pool.getConnection();
+  try { await c.ping(); console.log("[MYSQL] Bot conectado correctamente a MySQL."); }
+  finally { c.release(); }
+}
+async function leerJsonBD(nombre, fallback) {
+  const [f] = await pool.execute("SELECT contenido FROM bot_data_archivos WHERE archivo = ?", [nombre]);
+  if (!f.length) return fallback;
+  const v = f[0].contenido;
+  if (v === null || v === undefined) return fallback;
+  if (typeof v === "string") { try { return JSON.parse(v); } catch { return fallback; } }
+  return v;
+}
+async function sincronizarExpedienteConWeb({ discordId, arrestos = [], antecedentes = [], multas = [] }) {
+  const c = await pool.getConnection();
+  try {
+    await c.beginTransaction();
+    for (const [tabla, arr] of [["expediente_arrestos", arrestos], ["expediente_antecedentes", antecedentes], ["expediente_multas", multas]]) {
+      await c.execute(`DELETE FROM ${tabla} WHERE discord_id = ?`, [String(discordId)]);
+      for (const [i, r] of arr.entries()) {
+        await c.execute(
+          `INSERT INTO ${tabla} (registro_id,discord_id,nuip,ciudadano,descripcion,fecha,estado,payload) VALUES (?,?,?,?,?,?,?,?)`,
+          [String(r?.id || r?.arrestoId || `x-${i}`), String(discordId), r?.nuip || null,
+           r?.ciudadano || null, (Array.isArray(r?.delitos) ? r.delitos.map(d => d?.delito || String(d)).join(", ") : String(r?.descripcion || "")),
+           r?.fecha ? new Date(r.fecha) : null, r?.estado || null, JSON.stringify(r)],
+        );
+      }
+    }
+    await c.commit();
+  } catch (e) { await c.rollback(); throw e; } finally { c.release(); }
+}
+async function crearTablaVehiculos() {
+  await pool.execute(`CREATE TABLE IF NOT EXISTS vehiculos (id BIGINT AUTO_INCREMENT PRIMARY KEY, vehiculo_id VARCHAR(100) NOT NULL, discord_id VARCHAR(32) NOT NULL, placa VARCHAR(20) NOT NULL, modelo VARCHAR(255) NOT NULL, item_id VARCHAR(100) NOT NULL, detalles JSON NULL, registrado_en DATETIME NULL, UNIQUE KEY vehiculo_unico (vehiculo_id), KEY vehiculos_usuario (discord_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+}
+async function sincronizarVehiculosConWeb(discordId, vehiculos = []) {
+  await crearTablaVehiculos();
+  await pool.execute("DELETE FROM vehiculos WHERE discord_id = ?", [String(discordId)]);
+  for (const v of vehiculos) {
+    await pool.execute("INSERT INTO vehiculos (vehiculo_id,discord_id,placa,modelo,item_id,detalles,registrado_en) VALUES (?,?,?,?,?,?,?)",
+      [String(v.id || v.vehiculoId || Date.now()), String(discordId), String(v.placa || ""), String(v.modelo || ""), String(v.itemId || ""), JSON.stringify(v.detalles || {}), v.registradoEn ? new Date(v.registradoEn) : null]);
+  }
+}
+async function sincronizarInventarioConWeb(inventario) {
+  await pool.execute(`CREATE TABLE IF NOT EXISTS inventario (discord_id VARCHAR(32) NOT NULL, item_id VARCHAR(64) NOT NULL, nombre VARCHAR(190) NULL, tipo VARCHAR(64) NULL, precio INT NOT NULL DEFAULT 0, emoji VARCHAR(191) NULL, descripcion TEXT NULL, comprado_en DATETIME NULL, payload JSON NULL, PRIMARY KEY (discord_id,item_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.execute("DELETE FROM inventario");
+  const entries = Array.isArray(inventario) ? inventario.map((x,i)=>[String(x.discordId||i),x]) : Object.entries(inventario || {});
+  for (const [id, items] of entries) for (const it of (Array.isArray(items)?items:[])) {
+    await pool.execute("INSERT INTO inventario (discord_id,item_id,nombre,tipo,precio,emoji,descripcion,payload) VALUES (?,?,?,?,?,?,?,?)",
+      [String(id), String(it.itemId||it.id||Date.now()), it.nombre||"", it.tipo||null, Number(it.precio)||0, it.emoji||null, it.descripcion||null, JSON.stringify(it)]);
+  }
+  return entries.length;
+}
+async function sincronizarTiendaArchivo() {
+  const d = await leerJsonBD("tienda.json", []);
+  const arr = Array.isArray(d) ? d : Object.values(d || {});
+  await pool.execute(`CREATE TABLE IF NOT EXISTS tienda (producto_id VARCHAR(64) NOT NULL PRIMARY KEY, nombre VARCHAR(190) NOT NULL, descripcion TEXT NULL, precio INT NOT NULL DEFAULT 0, emoji VARCHAR(191) NULL, tipo VARCHAR(64) NULL, stock INT NULL, payload JSON NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.execute("DELETE FROM tienda");
+  for (const x of arr) await pool.execute("INSERT INTO tienda (producto_id,nombre,descripcion,precio,emoji,tipo,payload) VALUES (?,?,?,?,?,?,?)",
+    [String(x.id||x.producto_id||Date.now()), x.nombre||"", x.descripcion||null, Number(x.precio)||0, x.emoji||null, x.tipo||null, JSON.stringify(x)]);
+  return arr.length;
+}
+async function sincronizarComportamientoArchivo() {
+  const d = await leerJsonBD("comportamiento.json", {});
+  await pool.execute(`CREATE TABLE IF NOT EXISTS comportamiento_notas (id BIGINT AUTO_INCREMENT PRIMARY KEY, discord_id VARCHAR(32) NOT NULL, contenido TEXT NULL, autor_id VARCHAR(32) NULL, autor_tag VARCHAR(100) NULL, fecha DATETIME NULL, payload JSON NULL, KEY (discord_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.execute(`CREATE TABLE IF NOT EXISTS comportamiento_sanciones (id BIGINT AUTO_INCREMENT PRIMARY KEY, discord_id VARCHAR(32) NOT NULL, motivo TEXT NULL, autor_id VARCHAR(32) NULL, autor_tag VARCHAR(100) NULL, fecha DATETIME NULL, payload JSON NULL, KEY (discord_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await pool.execute("DELETE FROM comportamiento_notas");
+  await pool.execute("DELETE FROM comportamiento_sanciones");
+  for (const [id, reg] of Object.entries(d || {})) {
+    for (const n of (reg?.notas||[])) await pool.execute("INSERT INTO comportamiento_notas (discord_id,contenido,autor_id,autor_tag,fecha,payload) VALUES (?,?,?,?,?,?)", [String(id), n.contenido||"", String(n.autorId||""), String(n.autorTag||""), n.fecha?new Date(n.fecha):null, JSON.stringify(n)]);
+    for (const sn of (reg?.sanciones||[])) await pool.execute("INSERT INTO comportamiento_sanciones (discord_id,motivo,autor_id,autor_tag,fecha,payload) VALUES (?,?,?,?,?,?)", [String(id), sn.motivo||"", String(sn.autorId||""), String(sn.autorTag||""), sn.fecha?new Date(sn.fecha):null, JSON.stringify(sn)]);
+  }
+  return Object.keys(d||{}).length;
+}
+async function sincronizarComportamientoConWeb() { return sincronizarComportamientoArchivo(); }
+function listasComportamiento(datos, discordId) {
+  const r = (datos||{})[String(discordId)] || {};
+  return { notas: r.notas||[], sanciones: r.sanciones||[] };
+}
+async function sincronizarDataGeneral() {
+  const tareas = [
+    ["USUARIOS", async () => {
+      const d = await leerJsonBD("usuarios.json", {});
+      await pool.execute(`CREATE TABLE IF NOT EXISTS usuarios (id INT AUTO_INCREMENT PRIMARY KEY, discord_id VARCHAR(32) NOT NULL UNIQUE, nuip VARCHAR(32) NULL, nombre VARCHAR(190) NULL, nombres VARCHAR(190) NULL, apellidos VARCHAR(190) NULL, sexo VARCHAR(20) NULL, nacionalidad VARCHAR(64) NULL, fecha_nac VARCHAR(64) NULL, lugar_nac VARCHAR(190) NULL, roblox_id VARCHAR(64) NULL, roblox_name VARCHAR(100) NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      return Object.keys(d||{}).length;
+    }],
+    ["ALERTAS", async () => (await leerJsonBD("alertas.json", [])).length],
+    ["TRABAJOS", async () => (await leerJsonBD("trabajos.json", [])).length],
+    ["COOLDOWNS", async () => (await leerJsonBD("cooldowns_trabajo.json", [])).length],
+    ["MODELOS", async () => (await leerJsonBD("modelos-vehiculos.json", [])).length],
+    ["ENCUESTAS", async () => Object.keys(await leerJsonBD("encuestas.json", {})).length],
+  ];
+  for (const [n, fn] of tareas) { try { console.log(`✅ [DATA] ${n}: ${await fn()} registro(s)`); } catch(e) { console.error(`❌ [DATA] ${n}: ${e.message}`); } }
+}
+// dataStore ya se declaró e inicializó en el bloque MySQL directo de arriba.
 
 // Nombres lógicos de todos los archivos que antes vivían en data/.
 const ARCHIVOS_DATA = [
@@ -28,15 +130,6 @@ const ARCHIVOS_DATA = [
   "multas.json", "comportamiento.json", "trabajos.json", "alertas.json",
   "encuestas.json", "cooldowns_trabajo.json", "modelos-vehiculos.json",
 ];
-const { crearTablaVehiculos, sincronizarVehiculosConWeb } = require("./database/sincronizar-vehiculos");
-const { sincronizarInventarioConWeb } = require("./database/sincronizar-inventario");
-const { pool, probarConexionMySQL } = require("./database/mysql");
-const { sincronizarTiendaInicial: sincronizarTiendaArchivo } = require("./database/sincronizar-tienda");
-const {
-  sincronizarComportamientoInicial: sincronizarComportamientoArchivo,
-  sincronizarComportamientoConWeb,
-  listasComportamiento,
-} = require("./database/sincronizar-comportamiento");
 
 process.on("unhandledRejection", (reason) => {
   console.error("⚠️ Unhandled Rejection:", reason);
@@ -2226,8 +2319,7 @@ client.once(Events.ClientReady, async (c) => {
     console.log("[DATA-STORE] ⚠️ data-store viejo: instalando watcher de emergencia.");
     setInterval(async () => {
       try {
-        const { pool: sql } = require("./database/mysql");
-        const [filas] = await sql.execute("SELECT archivo, contenido FROM bot_data_archivos");
+        const [filas] = await pool.execute("SELECT archivo, contenido FROM bot_data_archivos");
         for (const fila of filas) {
           const nombre = String(fila.archivo);
           const remoto = typeof fila.contenido === "string"
