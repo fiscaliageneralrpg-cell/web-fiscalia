@@ -1162,24 +1162,26 @@ app.post("/api/policial/arresto", async (req, res) => {
   if (!(await exigirPolicia(req, res))) return;
   const discordId = String(req.body?.discordId || "").trim();
   const delitos = Array.isArray(req.body?.delitos) ? req.body.delitos.map(String).filter(Boolean).slice(0, 25) : [];
-  const imagenBase64 = String(req.body?.imagenBase64 || "");
+  const imagenBase64 = String(req.body?.imagenBase64 || "").replace(/^data:image\/[^;]+;base64,/, "");
   if (!/^\d{10,25}$/.test(discordId) || !delitos.length || !imagenBase64) {
     return res.status(400).json({ error: "Debes seleccionar ciudadano, antecedentes y una imagen de evidencia." });
   }
+  if (imagenBase64.length > 8 * 1024 * 1024) {
+    return res.status(400).json({ error: "La imagen debe pesar menos de 8 MB." });
+  }
   try {
-    if (!process.env.NEQUI_API_URL || !process.env.NEQUI_API_KEY) return res.status(503).json({ error: "Render no tiene configurada la conexión con la API del bot." });
-    const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-    const respuesta = await fetch(`${baseApi}/api/arrestos/${req.session.usuario.id}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Nequi-Key": process.env.NEQUI_API_KEY },
-      body: JSON.stringify({ discordId, delitos, imagenBase64, oficialId: req.session.usuario.id, oficial: req.session.usuario.nombre || req.session.usuario.username }),
-      signal: AbortSignal.timeout(30000),
+    const resultado = await raw.registrarArresto({
+      discordId,
+      delitos,
+      imagenBase64,
+      oficialId: req.session.usuario.id,
+      oficial: req.session.usuario.nombre || req.session.usuario.username,
     });
-    const datos = await respuesta.json();
-    return res.status(respuesta.status).json(datos);
+    console.log(`[PDA] Arresto registrado en MySQL por ${req.session.usuario.id} -> ${discordId}`);
+    return res.json({ correcto: true, origen: "mysql", registro: resultado.registro });
   } catch (error) {
     console.error("[API PDA ARRESTO]", error.message);
-    return res.status(500).json({ error: "No se pudo registrar el arresto." });
+    return res.status(500).json({ error: "No se pudo registrar el arresto en MySQL: " + error.message });
   }
 });
 
@@ -2104,68 +2106,49 @@ app.get("/api/nequi", async (req, res) => {
 app.post("/api/nequi/operacion", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   const discordId = req.session.usuario.id;
-  if (!process.env.NEQUI_API_URL || !process.env.NEQUI_API_KEY) {
-    return res.status(503).json({
-      codigo: "NEQUI_API_NO_CONFIGURADA",
-      error: "Render no tiene configurada NEQUI_API_URL o NEQUI_API_KEY.",
-    });
-  }
+  let datos;
   try {
-    const base = process.env.NEQUI_API_URL.replace(/\/$/, "");
-    const respuesta = await fetch(`${base}/${discordId}/operacion`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Nequi-Key": process.env.NEQUI_API_KEY,
-      },
-      body: JSON.stringify({
-        tipo: String(req.body?.tipo || ""),
-        monto: Number(req.body?.monto),
-        destinoId: req.body?.destinoId ? String(req.body.destinoId) : undefined,
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
-    const datos = await respuesta
-      .json()
-      .catch(() => ({ error: `El bot respondio ${respuesta.status} sin JSON valido.` }));
+    datos = await raw.operacionNequi(
+      discordId,
+      String(req.body?.tipo || ""),
+      Number(req.body?.monto),
+      req.body?.destinoId ? String(req.body.destinoId) : null,
+    );
 
     // Operacion exitosa: queda registrada en nequi_movimientos para que la
     // pestana Movimientos de nequi.html muestre el historial de cada quien.
-    if (respuesta.ok && datos && datos.correcto) {
-      const tipo = String(req.body?.tipo || "");
-      const monto = Number(req.body?.monto) || 0;
-      const destinoId = req.body?.destinoId ? String(req.body.destinoId) : "";
-      const destinoNombre = req.body?.destinoNombre
-        ? String(req.body.destinoNombre).slice(0, 190)
-        : null;
+    const tipo = String(req.body?.tipo || "");
+    const monto = Number(req.body?.monto) || 0;
+    const destinoId = req.body?.destinoId ? String(req.body.destinoId) : "";
+    const destinoNombre = req.body?.destinoNombre
+      ? String(req.body.destinoNombre).slice(0, 190)
+      : null;
+    await registrarMovimiento({
+      discordId,
+      tipo,
+      monto,
+      destinoId: destinoId || null,
+      destinoNombre,
+    });
+    if (tipo === "transferir" && destinoId) {
       await registrarMovimiento({
-        discordId,
-        tipo,
+        discordId: destinoId,
+        tipo: "recibido",
         monto,
-        destinoId: destinoId || null,
-        destinoNombre,
+        destinoId: discordId,
+        destinoNombre:
+          req.session.usuario.nombre ||
+          req.session.usuario.username ||
+          null,
       });
-      // El que recibe la transferencia tambien la ve en SU lista.
-      if (tipo === "transferir" && destinoId) {
-        await registrarMovimiento({
-          discordId: destinoId,
-          tipo: "recibido",
-          monto,
-          destinoId: discordId,
-          destinoNombre:
-            req.session.usuario.nombre ||
-            req.session.usuario.username ||
-            null,
-        });
-      }
     }
 
-    return res.status(respuesta.status).json(datos);
+    return res.json(datos);
   } catch (error) {
     console.error("[API NEQUI OPERACION]", error.message);
-    return res.status(502).json({
-      codigo: "NEQUI_API_INACCESIBLE",
-      error: "No se pudo contactar la API del bot para completar la operacion.",
+    return res.status(error.statusCode || 500).json({
+      codigo: "NEQUI_MYSQL_ERROR",
+      error: error.message || "No se pudo completar la operación.",
     });
   }
 });
