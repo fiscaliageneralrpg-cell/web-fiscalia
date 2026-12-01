@@ -228,12 +228,26 @@ module.exports = {
       });
       await interaction.deleteReply().catch(() => null);
 
-      // Guardar el PNG en MySQL para ese discord_id (sin borrar el de otros)
-      await pool.execute(
-        `UPDATE usuarios SET cedula_imagen = ?, cedula_imagen_url = NULL WHERE discord_id = ?`,
-        [buffer, target.id],
+      // Guardar el PNG SOLO si todavía no existe (evita llenar la BD con
+      // 2.4 MB cada vez que se ejecuta el comando).
+      const [yaGuardada] = await pool.execute(
+        `SELECT cedula_imagen IS NOT NULL AS existe FROM usuarios WHERE discord_id = ? LIMIT 1`,
+        [target.id],
       );
-      console.log(`[CEDULA] PNG guardado en MySQL para ${target.id} (${buffer.length} bytes).`);
+      if (yaGuardada.length && !yaGuardada[0].existe) {
+        const [resultado] = await pool.execute(
+          `UPDATE usuarios SET cedula_imagen = ?, cedula_imagen_url = NULL
+           WHERE discord_id = ? AND cedula_imagen IS NULL`,
+          [buffer, target.id],
+        );
+        if (resultado.affectedRows > 0) {
+          console.log(`[CEDULA] PNG guardado por primera vez en MySQL para ${target.id} (${buffer.length} bytes).`);
+        } else {
+          console.log(`[CEDULA] Otro proceso guardó la imagen primero; no se sobrescribió.`);
+        }
+      } else {
+        console.log(`[CEDULA] PNG ya existente; NO se vuelve a guardar para ${target.id} (ahorra ${Math.round(buffer.length/1024)} KB).`);
+      }
 
       const colector = mensaje.createMessageComponentCollector({
         componentType: ComponentType.Button,
