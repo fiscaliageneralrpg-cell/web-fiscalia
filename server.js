@@ -1016,16 +1016,8 @@ app.get("/api/policial/ciudadano/:discordId", async (req, res) => {
   if (!/^\d{10,25}$/.test(discordId)) return res.status(400).json({ error: "Discord ID inválido." });
   try {
     const cedula = await buscarUsuarioPorDiscord(discordId);
-    const leer = async (tabla) => {
-      const [filas] = await pool.execute(`SELECT payload FROM ${tabla} WHERE discord_id = ? ORDER BY fecha DESC`, [discordId]);
-      return filas.map((fila) => (typeof fila.payload === "string" ? JSON.parse(fila.payload) : fila.payload));
-    };
-    const [arrestos, antecedentes, multas] = await Promise.all([
-      leer("expediente_arrestos"),
-      leer("expediente_antecedentes"),
-      leer("expediente_multas"),
-    ]);
-    return res.json({ correcto: true, ciudadano: cedula, expediente: { arrestos, antecedentes, multas } });
+    const expediente = await raw.expediente(discordId);
+    return res.json({ correcto: true, origen: "mysql-bot-json", ciudadano: cedula, expediente });
   } catch (error) {
     console.error("[API PDA POLICIAL]", error.message);
     return res.status(500).json({ error: "No se pudo consultar el ciudadano." });
@@ -1050,23 +1042,8 @@ app.get("/api/policial/cedula/:nuip", async (req, res) => {
 async function responderCiudadanoCompleto(res, ciudadano) {
   const discordId = String(ciudadano.discord_id || "");
   if (!discordId) return res.status(404).json({ error: "La cédula no está vinculada a un Discord." });
-  const leer = async (tabla) => {
-    const [filas] = await pool.execute(
-      `SELECT payload FROM ${tabla} WHERE discord_id = ? ORDER BY fecha DESC`,
-      [discordId],
-    );
-    return filas.map((f) => (typeof f.payload === "string" ? JSON.parse(f.payload) : f.payload));
-  };
-  const [arrestos, antecedentes, multas] = await Promise.all([
-    leer("expediente_arrestos"),
-    leer("expediente_antecedentes"),
-    leer("expediente_multas"),
-  ]);
-  const expediente = {
-    arrestos, antecedentes, multas,
-    conteos: { arrestos: arrestos.length, antecedentes: antecedentes.length, multas: multas.length, ordenes: 0 },
-  };
-  return res.json({ correcto: true, origen: "mysql", discordId, ciudadano, expediente });
+  const expediente = await raw.expediente(discordId);
+  return res.json({ correcto: true, origen: "mysql-bot-json", discordId, ciudadano, expediente });
 }
 
 // Búsqueda única del PDA: acepta número de cédula, placa o nombre.
@@ -2100,29 +2077,21 @@ app.get("/api/nequi", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   const discordId = req.session.usuario.id;
   try {
-    await asegurarEsquemaSaldos();
-    const [filas] = await pool.execute(
-      `SELECT billetera, banco, numero_tarjeta, actualizado_en
-         FROM saldos
-        WHERE discord_id = ?
-        LIMIT 1`,
-      [discordId]
-    );
-    if (!filas[0]) {
+    const fila = await raw.saldo(discordId);
+    if (!fila) {
       return res.status(404).json({
         codigo: "CUENTA_NEQUI_INEXISTENTE",
         error: "No tienes una cuenta Nequi activa. Ejecuta /saldo en Discord.",
       });
     }
-    const fila = filas[0];
     return res.json({
       correcto: true,
-      origen: "mysql-saldos",
+      origen: "mysql-bot-json",
       saldo: {
         billetera: Number(fila.billetera || 0),
         banco: Number(fila.banco || 0),
-        numeroTarjeta: fila.numero_tarjeta || null,
-        actualizadoEn: fila.actualizado_en || null,
+        numeroTarjeta: fila.numeroTarjeta || fila.numero_tarjeta || null,
+        actualizadoEn: fila.actualizadoEn || null,
       },
     });
   } catch (error) {
@@ -2413,43 +2382,11 @@ app.post("/api/multas/:multaId/pagar", async (req, res) => {
 app.get("/api/expediente", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
-    const discordId = req.session.usuario.id;
-    if (process.env.NEQUI_API_URL && process.env.NEQUI_API_KEY) {
-      try {
-        const baseApi = process.env.NEQUI_API_URL.replace(/\/$/, "").replace(/\/api\/nequi$/, "");
-        const respuestaBot = await fetch(`${baseApi}/api/expediente/${encodeURIComponent(discordId)}`, {
-          headers: { "X-Nequi-Key": process.env.NEQUI_API_KEY },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (respuestaBot.ok) {
-          const datosBot = await respuestaBot.json();
-          const expedienteBot = datosBot.expediente || {};
-          return res.json({
-            correcto: true,
-            origen: "bot-data-antecedentes",
-            expediente: {
-              arrestos: Array.isArray(expedienteBot.arrestos) ? expedienteBot.arrestos : [],
-              antecedentes: Array.isArray(expedienteBot.antecedentes) ? expedienteBot.antecedentes : [],
-              multas: Array.isArray(expedienteBot.multas) ? expedienteBot.multas : [],
-              conteos: { arrestos: 0, antecedentes: 0, multas: 0, ordenes: 0 },
-            },
-          });
-        }
-      } catch (e) {
-        console.warn("[API EXPEDIENTE] No se pudo leer data/antecedentes.json mediante el bot:", e.message);
-      }
-    }
-    const [arrestos, antecedentes, multas] = await Promise.all([
-      pool.execute("SELECT payload FROM expediente_arrestos WHERE discord_id = ? ORDER BY fecha DESC", [discordId]),
-      pool.execute("SELECT payload FROM expediente_antecedentes WHERE discord_id = ? ORDER BY fecha DESC", [discordId]),
-      pool.execute("SELECT payload FROM expediente_multas WHERE discord_id = ? ORDER BY fecha DESC", [discordId]),
-    ]);
-    const convertir = ([filas]) => filas.map((f) => (typeof f.payload === "string" ? JSON.parse(f.payload) : f.payload));
-    const datos = { arrestos: convertir(arrestos), antecedentes: convertir(antecedentes), multas: convertir(multas) };
-    return res.json({ correcto: true, expediente: { ...datos, conteos: { arrestos: datos.arrestos.length, antecedentes: datos.antecedentes.length, multas: datos.multas.length, ordenes: 0 } } });
+    const expediente = await raw.expediente(req.session.usuario.id);
+    return res.json({ correcto: true, origen: "mysql-bot-json", expediente });
   } catch (error) {
     console.error("[API EXPEDIENTE]", error.message);
-    return res.status(500).json({ error: "No se pudo consultar el expediente sincronizado en MySQL." });
+    return res.status(500).json({ error: "No se pudo consultar el expediente en MySQL." });
   }
 });
 
