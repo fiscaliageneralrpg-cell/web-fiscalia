@@ -5,7 +5,7 @@ const {
 } = require("discord.js");
 const fs = require("fs");
 const path = require("path");
-const { pool } = require("../database/mysql");
+const { pool } = require("../mysql-helper");
 
 const DATA_DIR = path.join(__dirname, "../data");
 const JSON_PATH = path.join(DATA_DIR, "usuarios.json");
