@@ -470,13 +470,10 @@ app.get("/cargando", async (req, res) => {
   }
 
   // Destino: solo con cedula en la base de datos vas al dashboard.
-  // Con rol verificado pero sin cedula vas a crear la cedula.
-  // Sin nada (ni verificado ni cedula) vas primero a la whitelist.
+  // SIN cédula (da igual si tienes rol verificado o no): vas PRIMERO a la whitelist.
   let destino;
   if (tieneCedulaDB) {
     destino = "/dashboard-user.html";
-  } else if (tieneRolVerificado) {
-    destino = "/crear-cedula.html";
   } else {
     destino = "/whitelist.html";
   }
@@ -485,8 +482,8 @@ app.get("/cargando", async (req, res) => {
   let estadoTexto = "nada";
   if (tieneCedulaDB) {
     estadoTexto = "completo"; // cedula en DB
-  } else if (tieneRolVerificado) {
-    estadoTexto = "verificado_sin_cedula"; // rol verificado pero sin cedula
+  } else {
+    estadoTexto = "sin_cedula"; // sin cedula -> ir a whitelist
   }
 
   let html = fs.readFileSync(path.join(__dirname, "public", "cargando.html"), "utf8");
