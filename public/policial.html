@@ -430,7 +430,7 @@ function ir(v){
   $("#volver-top").classList.toggle("on", v !== "inicio");
   if (v === "radio") arrancarEncuesta(); else pararEncuesta();
 }
-$("#volver-top").onclick = () => { if (radioActual) salirRadio(); ir("inicio"); };
+$("#volver-top").onclick = () => { if (radioActual) salirRadio(); location.href = "/dashboard-user.html"; };
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => $("#" + b.dataset.close).classList.remove("open")));
 document.querySelectorAll(".modal").forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 $("#go-db").onclick = () => ir("db");
