@@ -1321,7 +1321,7 @@ function escribirTrabajos(datos) {
   return dataStore.set("trabajos.json", datos);
 }
 
-async function enviarLogFundacion(titulo, descripcion, color = 0x42d8d0, canalId = "1539432339413799042", detalles = null) {
+async function enviarLogFundacion(titulo, descripcion, color = 0x42d8d0, canalId = "1576771860454965428", detalles = null) {
   const idCanal = String(canalId || "").trim();
   const token = DISCORD_TOKEN;
   if (!/^\d{10,25}$/.test(idCanal)) {
@@ -1606,7 +1606,7 @@ const nequiServer = http.createServer(async (req, res) => {
         ? cuerpo.followerIds.map((id) => String(id)).filter((id) => /^\d{10,25}$/.test(id)).slice(0, 100)
         : [];
       if (!followerIds.length) return responderJson(res, 200, { correcto: true, notificados: 0 });
-      const canal = await client.channels.fetch(process.env.CANAL_TWITTER || "1539432339413799042");
+      const canal = await client.channels.fetch(process.env.CANAL_TWITTER || "1576771860454965428");
       if (!canal?.isTextBased?.()) return responderJson(res, 503, { error: "El canal de Twitter no está disponible." });
       const { EmbedBuilder } = require("discord.js");
       const titulo = String(cuerpo.nombre || "Publicación").slice(0, 120);
@@ -1754,7 +1754,7 @@ const nequiServer = http.createServer(async (req, res) => {
             accion === "add_money" ? "Dinero añadido" : "Dinero retirado",
             `**Fundador:** <@${cuerpo.adminId}>\n**Ciudadano:** <@${objetivo}>\n**Monto:** $${monto.toLocaleString("es-CO")}`,
             accion === "add_money" ? 0x79e2aa : 0xf87171,
-            "1539432339413799042",
+            "1576771860454965428",
             {
               tipo: "dinero",
               accion,
