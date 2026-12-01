@@ -53,8 +53,30 @@ function numeroValido(n) {
   return /^3\d{9}$/.test(String(n || ""));
 }
 
+/**
+ * Limpia contactos cuyo número ya no existe en whatsapp_cuentas.
+ * Se ejecuta al leer/guardar para que la lista siempre esté depurada.
+ */
+async function limpiarContactosHuérfanos() {
+  await asegurarTablas();
+  const [huérfanos] = await pool.execute(`
+    SELECT ch.discord_id, ch.chat_id, ch.numero
+    FROM whatsapp_chats ch
+    LEFT JOIN whatsapp_cuentas c ON c.numero = ch.numero
+    WHERE c.numero IS NULL
+  `);
+  for (const h of huérfanos) {
+    await pool.execute(
+      "DELETE FROM whatsapp_chats WHERE discord_id = ? AND chat_id = ?",
+      [h.discord_id, h.chat_id],
+    );
+  }
+  return huérfanos.length;
+}
+
 async function obtenerEstado(discordId) {
   await asegurarTablas();
+  await limpiarContactosHuérfanos();
   const [cuenta] = await pool.execute(
     "SELECT numero, nombre, foto FROM whatsapp_cuentas WHERE discord_id = ? LIMIT 1",
     [String(discordId)],
@@ -75,6 +97,7 @@ async function obtenerEstado(discordId) {
 
 async function guardarEstado(discordId, cuenta, chats) {
   await asegurarTablas();
+  await limpiarContactosHuérfanos();
   if (cuenta && numeroValido(normalizarNumero(cuenta.numero))) {
     const numero = normalizarNumero(cuenta.numero);
     await pool.execute(
@@ -141,5 +164,6 @@ module.exports = {
   guardarEstado,
   numeroRegistrado,
   numerosRegistrados,
+  limpiarContactosHuérfanos,
   borrarEstado,
 };
