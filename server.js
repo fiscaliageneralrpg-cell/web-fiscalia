@@ -413,13 +413,16 @@ function obtenerAvatarUrl(usuario) {
 // quedaron filas pendientes/denegadas de pruebas, el usuario no se traba en
 // la pagina de pendiente; avanza al paso de crear la cedula.
 async function estadoWhitelistResumen(discordId) {
-  const [filas] = await pool.execute(
-    `SELECT estado FROM whitelist_solicitudes WHERE discord_id = ? ORDER BY id DESC LIMIT 5`,
-    [discordId]
-  );
-  const lista = filas.map((fila) => fila.estado);
-  if (lista.includes("aceptada")) return "aceptada";
-  return lista[0] || null;
+  // La verificación ya NO depende de la BD: solo de roles de Discord.
+  try {
+    const roles = await obtenerRolesDelServidor(discordId);
+    if (!Array.isArray(roles)) return null;
+    if (roles.includes(ROL_VERIFICADO)) return "verificado";
+    if (roles.includes(ROL_NO_VERIFICADO)) return "no_verificado";
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 async function enviarEmbedDiscord(canalId, embed, components = [], opciones = {}) {
@@ -683,28 +686,11 @@ app.post("/api/whitelist", async (req, res) => {
     return res.status(400).json({ error: "Las respuestas son obligatorias." });
   }
   try {
-    const [pendientesExistentes] = await pool.execute(
-      `SELECT id FROM whitelist_solicitudes WHERE discord_id = ? AND estado = 'pendiente' ORDER BY id DESC LIMIT 1`,
-      [req.session.usuario.id]
-    );
-    if (pendientesExistentes.length) {
-      return res.status(409).json({
-        error: "Ya tienes una solicitud de whitelist pendiente.",
-        redirect: "/whitelist-pendiente.html",
-      });
-    }
-
-    const [resultado] = await pool.execute(
-      `INSERT INTO whitelist_solicitudes (discord_id, discord_username, respuestas, estado) VALUES (?, ?, ?, 'pendiente')`,
-      [req.session.usuario.id, req.session.usuario.username, JSON.stringify(respuestas)]
-    );
-
+    // La verificación ya NO se guarda en BD: se notifica a Discord por rol.
     try {
-      await agregarRolDiscord(req.session.usuario.id, ROL_WHITELIST_PENDIENTE, "Whitelist enviada desde la web");
+      await agregarRolDiscord(req.session.usuario.id, ROL_NO_VERIFICADO, "Formulario de verificación enviado desde la web");
     } catch (errorRol) {
-      // No fatal: la solicitud ya quedó guardada y aun sin rol se envia el embed
-      // al equipo. Borrarla aqui provocaba que la pagina la redirigiera a /cargando.
-      console.error("[WHITELIST] No se pudo agregar el rol pendiente (la solicitud se mantiene):", errorRol.message);
+      console.error("[WHITELIST] No se pudo agregar el rol de no verificado:", errorRol.message);
     }
 
     const campos = Object.entries(respuestas).map(([pregunta, respuesta]) => ({
@@ -737,13 +723,13 @@ app.post("/api/whitelist", async (req, res) => {
                 type: 2,
                 style: 3,
                 label: "ACEPTAR",
-                custom_id: `whitelist:aceptar:${resultado.insertId}:${req.session.usuario.id}`,
+                custom_id: `whitelist:aceptar:${req.session.usuario.id}:${Date.now()}`,
               },
               {
                 type: 2,
                 style: 4,
                 label: "DENEGAR",
-                custom_id: `whitelist:denegar:${resultado.insertId}:${req.session.usuario.id}`,
+                custom_id: `whitelist:denegar:${req.session.usuario.id}:${Date.now()}`,
               },
             ],
           },
@@ -767,47 +753,29 @@ app.post("/api/whitelist", async (req, res) => {
 app.get("/api/whitelist/status", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
-    const listaUltimas = await pool
-      .execute(`SELECT estado, motivo_denegacion FROM whitelist_solicitudes WHERE discord_id = ? ORDER BY id DESC LIMIT 5`, [req.session.usuario.id])
-      .then(([filas]) => filas);
-    const resumen = await estadoWhitelistResumen(req.session.usuario.id);
     const roles = await obtenerRolesDelServidor(req.session.usuario.id);
-    const aprobadaPorRol = roles.includes(ROL_WHITELIST_APROBADA);
-    // Regla de verificacion: con el rol de verificado en Discord (o con
-    // cedula en la base de datos) la whitelist ya no se le vuelve a pedir.
-    const cedula = await buscarUsuarioPorDiscord(req.session.usuario.id);
-    const tieneRolVerificado = roles.includes(ROL_VERIFICADO);
+    const tieneNoVerificado = Array.isArray(roles) && roles.includes(ROL_NO_VERIFICADO);
+    const tieneVerificado = Array.isArray(roles) && roles.includes(ROL_VERIFICADO);
 
-    // Cedula en la base de datos: directo al dashboard.
-    if (cedula) {
-      return res.json({ estado: "verificado", redirect: "/dashboard-user.html" });
-    }
-
-    // Rol verificado en Discord pero SIN cedula en DB: paso 2 crear cedula.
-    if (tieneRolVerificado) {
-      return res.json({ estado: "verificado_sin_cedula", redirect: "/crear-cedula.html" });
-    }
-
-    // Aceptada por rol de Discord o por la base de datos:
-    // paso 2 del flujo -> crear la cedula.
-    if (aprobadaPorRol || resumen === "aceptada") {
-      return res.json({ estado: "aceptada", redirect: "/crear-cedula.html" });
-    }
-    if (resumen === "pendiente") return res.json({ estado: "pendiente" });
-    if (resumen === "denegada") {
-      const denegadaReciente = listaUltimas.find((fila) => fila.estado === "denegada");
+    // ✅ Con rol VERIFICADO (1561032118962880570): NO se muestra el formulario.
+    if (tieneVerificado) {
+      const cedula = await buscarUsuarioPorDiscord(req.session.usuario.id);
       return res.json({
-        estado: "denegada",
-        motivo: denegadaReciente?.motivo_denegacion || "La solicitud fue denegada.",
-        redirect: "/whitelist-denegada.html",
+        estado: cedula ? "verificado" : "verificado_sin_cedula",
+        redirect: cedula ? "/dashboard-user.html" : "/crear-cedula.html",
       });
     }
-    // Sin solicitud: mejor volver al formulario para que pueda enviarla de nuevo.
-    // (Antes mandaba a /cargando, y eso creaba el bucle de redirecciones).
+
+    // ✅ Con rol NO VERIFICADO (1561032118962880569): SÍ se muestra el formulario.
+    if (tieneNoVerificado) {
+      return res.json({ estado: "no_verificado", redirect: "/whitelist.html" });
+    }
+
+    // Sin ninguno de los dos roles: también se muestra el formulario.
     return res.json({ estado: "sin_solicitud", redirect: "/whitelist.html" });
   } catch (error) {
     console.error("[WHITELIST STATUS]", error.message);
-    return res.status(500).json({ error: "No se pudo consultar el estado de la whitelist." });
+    return res.status(500).json({ error: "No se pudo consultar el estado de la verificación." });
   }
 });
 
@@ -850,11 +818,11 @@ app.post("/api/cedula", async (req, res) => {
 
   try {
     const roles = await obtenerRolesDelServidor(discordId);
-    const estadoWhitelist = await estadoWhitelistResumen(discordId);
+    // Regla de registro civil: SOLO con rol Verificado (1561032118962880570).
     const whitelistAceptada =
-      roles.includes(ROL_WHITELIST_APROBADA) || estadoWhitelist === "aceptada";
+      Array.isArray(roles) && roles.includes(ROL_VERIFICADO);
     if (!whitelistAceptada) {
-      return res.status(403).json({ error: "Tu whitelist todavía no está aceptada." });
+      return res.status(403).json({ error: "Necesitas el rol de Verificado para crear tu cédula." });
     }
 
     const conexion = await pool.getConnection();
@@ -952,8 +920,7 @@ app.get("/api/usuario", async (req, res) => {
     const rolesDiscord = await obtenerRolesDelServidor(req.session.usuario.id);
     const estaEnServidor = Array.isArray(rolesDiscord);
     const rolesActualizados = rolesDiscord || [];
-    const resumenWhitelist = await estadoWhitelistResumen(req.session.usuario.id);
-    const tieneWhitelistPendiente = resumenWhitelist === "pendiente";
+    const tieneWhitelistPendiente = false; // La verificación ya no usa BD, solo roles.
 
     req.session.usuario.cedula = cedulaActualizada;
     req.session.usuario.cedulaRegistrada = Boolean(cedulaActualizada);
