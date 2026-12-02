@@ -420,17 +420,19 @@ async function estadoWhitelistResumen(discordId, username = "") {
     if (!Array.isArray(roles)) return null;
     const verificado = roles.includes(ROL_VERIFICADO);
 
+    // Un solo registro por usuario: se reutiliza siempre la ultima fila.
+    const [filas] = await pool.execute(
+      `SELECT id, estado FROM whitelist_solicitudes
+       WHERE discord_id = ? ORDER BY id DESC LIMIT 1`,
+      [discordId],
+    );
+    const fila = filas[0];
+
     if (verificado) {
-      const [filas] = await pool.execute(
-        `SELECT id FROM whitelist_solicitudes
-         WHERE discord_id = ? AND estado IN ('aceptada','verificado')
-         ORDER BY id DESC LIMIT 1`,
-        [discordId],
-      );
-      if (filas.length) {
+      if (fila) {
         await pool.execute(
           "UPDATE whitelist_solicitudes SET estado = 'verificado' WHERE id = ?",
-          [filas[0].id],
+          [fila.id],
         );
       } else {
         await pool.execute(
@@ -443,19 +445,15 @@ async function estadoWhitelistResumen(discordId, username = "") {
       return "verificado";
     }
 
-    const [pendientes] = await pool.execute(
-      `SELECT id FROM whitelist_solicitudes
-       WHERE discord_id = ? AND estado = 'pendiente' ORDER BY id DESC LIMIT 1`,
-      [discordId],
-    );
-    if (pendientes.length) return "pendiente";
+    // Ya envió el formulario y está esperando: no se sobrescribe.
+    if (fila && fila.estado === "pendiente") return "pendiente";
 
-    const [actualizadas] = await pool.execute(
-      `UPDATE whitelist_solicitudes SET estado = 'no_verificado'
-       WHERE discord_id = ? AND estado <> 'denegada'`,
-      [discordId],
-    );
-    if (!actualizadas.affectedRows) {
+    if (fila) {
+      await pool.execute(
+        "UPDATE whitelist_solicitudes SET estado = 'no_verificado' WHERE id = ?",
+        [fila.id],
+      );
+    } else {
       await pool.execute(
         `INSERT INTO whitelist_solicitudes
            (discord_id, discord_username, respuestas, estado, revisado_por, motivo_denegacion)
@@ -728,14 +726,31 @@ app.post("/api/whitelist", async (req, res) => {
     return res.status(400).json({ error: "Las respuestas son obligatorias." });
   }
   try {
-    // Guardar la solicitud en MySQL para que el bot pueda aprobarla.
-    const [insertado] = await pool.execute(
-      `INSERT INTO whitelist_solicitudes
-         (discord_id, discord_username, respuestas, estado, revisado_por, motivo_denegacion)
-       VALUES (?, ?, ?, 'pendiente', NULL, NULL)`,
-      [req.session.usuario.id, req.session.usuario.username || null, JSON.stringify(respuestas)],
+    // Guardar la solicitud REUTILIZANDO la fila del usuario (nunca duplicar).
+    const discordIdWeb = req.session.usuario.id;
+    const [existentes] = await pool.execute(
+      `SELECT id FROM whitelist_solicitudes WHERE discord_id = ? ORDER BY id DESC LIMIT 1`,
+      [discordIdWeb],
     );
-    const solicitudId = insertado.insertId;
+    let solicitudId;
+    if (existentes.length) {
+      solicitudId = existentes[0].id;
+      await pool.execute(
+        `UPDATE whitelist_solicitudes
+            SET discord_username = ?, respuestas = ?, estado = 'pendiente',
+                revisado_por = NULL, motivo_denegacion = NULL
+          WHERE id = ?`,
+        [req.session.usuario.username || null, JSON.stringify(respuestas), solicitudId],
+      );
+    } else {
+      const [insertado] = await pool.execute(
+        `INSERT INTO whitelist_solicitudes
+           (discord_id, discord_username, respuestas, estado, revisado_por, motivo_denegacion)
+         VALUES (?, ?, ?, 'pendiente', NULL, NULL)`,
+        [discordIdWeb, req.session.usuario.username || null, JSON.stringify(respuestas)],
+      );
+      solicitudId = insertado.insertId;
+    }
 
     // Al enviar el formulario se asegura No Verificado y se QUITA Verificado.
     try {
