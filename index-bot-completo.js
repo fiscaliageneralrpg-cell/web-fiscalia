@@ -43,12 +43,18 @@ async function probarConexionMySQL() {
   finally { c.release(); }
 }
 async function leerJsonBD(nombre, fallback) {
-  const [f] = await pool.execute("SELECT contenido FROM bot_data_archivos WHERE archivo = ?", [nombre]);
-  if (!f.length) return fallback;
-  const v = f[0].contenido;
-  if (v === null || v === undefined) return fallback;
-  if (typeof v === "string") { try { return JSON.parse(v); } catch { return fallback; } }
-  return v;
+  try {
+    const [f] = await pool.execute("SELECT contenido FROM bot_data_archivos WHERE archivo = ?", [nombre]);
+    if (!f.length) return fallback;
+    const v = f[0].contenido;
+    if (v === null || v === undefined) return fallback;
+    if (typeof v === "string") { try { return JSON.parse(v); } catch { return fallback; } }
+    return v;
+  } catch (error) {
+    // Si la tabla bot_data_archivos no existe, silenciosamente devolvemos el fallback.
+    // Los comandos principales leen directo de sus tablas (usuarios, saldos, etc.).
+    return fallback;
+  }
 }
 async function sincronizarExpedienteConWeb({ discordId, arrestos = [], antecedentes = [], multas = [] }) {
   const c = await pool.getConnection();
@@ -2323,15 +2329,15 @@ client.once(Events.ClientReady, async (c) => {
   await probarConexionMySQL().catch((error) =>
     console.error("[MYSQL] No se pudo conectar al iniciar:", error.message),
   );
+  // data-store y mysql-helper leen de bot_data_archivos. Si la tabla no existe
+  // (porque se eligió no usarla), no debe romper el arranque del bot.
   await dataStore.iniciar().catch((error) =>
-    console.error("[DATA-STORE] No se pudo cargar la caché:", error.message),
+    console.error("[DATA-STORE] No se pudo cargar la caché (tabla bot_data_archivos puede no existir):", error.message),
   );
   await mysqlHelper.cargarCache().catch((error) =>
-    console.error("[MYSQL-HELPER] No se pudo cargar la caché fs:", error.message),
+    console.error("[MYSQL-HELPER] No se pudo cargar la caché fs (tabla bot_data_archivos puede no existir):", error.message),
   );
   // Vigilar cambios que la web haga en MySQL y reflejarlos en la caché del bot.
-  // Si el data-store desplegado es viejo (no trae iniciarWatcher), se instala
-  // aquí mismo para no depender de ese archivo.
   if (typeof dataStore.iniciarWatcher === "function") {
     dataStore.iniciarWatcher(3000);
   } else {
@@ -2346,7 +2352,7 @@ client.once(Events.ClientReady, async (c) => {
             : fila.contenido;
           if (JSON.stringify(remoto) !== JSON.stringify(dataStore.get(nombre, null))) {
             if (typeof dataStore.setCache === "function") dataStore.setCache(nombre, remoto);
-            else dataStore.set(nombre, remoto); // viejo: escribe de vuelta (idempotente)
+            else dataStore.set(nombre, remoto);
             console.log(`[DATA-STORE] 🔄 Cambio remoto aplicado: ${nombre}`);
           }
         }
