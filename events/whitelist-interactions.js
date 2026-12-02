@@ -65,6 +65,30 @@ const PREGUNTAS_WHITELIST = [
 ];
 const formulariosActivos = global.__formulariosWhitelist || (global.__formulariosWhitelist = new Map());
 
+/* Una sola fila por usuario: reutiliza la ultima si ya existe. */
+async function guardarSolicitudWhitelist(discordId, username, respuestas) {
+  const [filas] = await pool.execute(
+    `SELECT id FROM whitelist_solicitudes WHERE discord_id = ? ORDER BY id DESC LIMIT 1`,
+    [discordId],
+  );
+  if (filas.length) {
+    await pool.execute(
+      `UPDATE whitelist_solicitudes
+          SET discord_username = ?, respuestas = ?, estado = 'pendiente',
+              revisado_por = NULL, motivo_denegacion = NULL
+        WHERE id = ?`,
+      [username, JSON.stringify(respuestas), filas[0].id],
+    );
+    return filas[0].id;
+  }
+  const [resultado] = await pool.execute(
+    `INSERT INTO whitelist_solicitudes (discord_id, discord_username, respuestas, estado)
+     VALUES (?, ?, ?, 'pendiente')`,
+    [discordId, username, JSON.stringify(respuestas)],
+  );
+  return resultado.insertId;
+}
+
 function filaCancelarWhitelist(discordId) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -124,9 +148,10 @@ async function iniciarWhitelistDiscord(interaction) {
       respuestas[`respuesta_${i + 1}`] = resultadoFormulario.first().content.trim().slice(0, 1000);
     }
 
-    const [resultado] = await pool.execute(
-      `INSERT INTO whitelist_solicitudes (discord_id, discord_username, respuestas, estado) VALUES (?, ?, ?, 'pendiente')`,
-      [interaction.user.id, interaction.user.username, JSON.stringify(respuestas)],
+    const solicitudId = await guardarSolicitudWhitelist(
+      interaction.user.id,
+      interaction.user.username,
+      respuestas,
     );
     await interaction.guild.members.fetch(interaction.user.id).then((miembro) => miembro.roles.add(ROL_PENDIENTE, "Whitelist pendiente")).catch(() => null);
     const campos = PREGUNTAS_WHITELIST.map((pregunta, indice) => ({ name: pregunta.slice(0, 256), value: respuestas[`respuesta_${indice + 1}`] || "Sin respuesta", inline: false }));
@@ -138,8 +163,8 @@ async function iniciarWhitelistDiscord(interaction) {
     .setFooter({ text: `${NOMBRE_SERVIDOR} â€¢ Whitelist Discord` })
     .setTimestamp();
   const fila = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`whitelist:aceptar:${resultado.insertId}:${interaction.user.id}`).setLabel("ACEPTAR").setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`whitelist:denegar:${resultado.insertId}:${interaction.user.id}`).setLabel("DENEGAR").setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId(`whitelist:aceptar:${solicitudId}:${interaction.user.id}`).setLabel("ACEPTAR").setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`whitelist:denegar:${solicitudId}:${interaction.user.id}`).setLabel("DENEGAR").setStyle(ButtonStyle.Danger),
   );
     let canal;
     try {
@@ -153,7 +178,7 @@ async function iniciarWhitelistDiscord(interaction) {
       });
     } catch (error) {
       console.error(`[WHITELIST] No se pudo enviar al canal ${CANAL_REVISION}:`, error);
-      await pool.execute("DELETE FROM whitelist_solicitudes WHERE id = ? AND estado = 'pendiente'", [resultado.insertId]).catch(() => null);
+      await pool.execute("DELETE FROM whitelist_solicitudes WHERE id = ? AND estado = 'pendiente'", [solicitudId]).catch(() => null);
       await dm.send(`${EMOJI_DENEGADO} No se pudo enviar la whitelist al canal de revisiÃ³n. Tu solicitud no quedÃ³ pendiente; verifica los permisos del bot e intÃ©ntalo otra vez.`).catch(() => null);
       return;
     }
