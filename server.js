@@ -237,6 +237,8 @@ function irAlPanelSiHaySesion(req, res, next) {
 }
 
 app.use(irAlPanelSiHaySesion);
+/* public/ es la única raíz de archivos: toda la marca se sirve de ahí
+   (logo-medellin.png, fotos, css, js). Así ningún enlace roto queda vivo. */
 app.use(express.static(path.join(__dirname, "public")));
 
 // Carpeta photos/ en la raíz del repo (civil.png, encuesta.png, capturas).
@@ -448,50 +450,34 @@ app.get("/cargando", async (req, res) => {
     return res.redirect("/iniciar-sesion.html");
   }
 
-  const nombre = req.session.usuario.nombre || req.session.usuario.username;
-
-  // Estados del usuario:
-  //   1. Nada (sin rol verificado ni cedula)        -> crear-cedula
-  //   2. Rol verificado en Discord pero SIN cedula  -> crear-cedula (mensaje distinto)
-  //   3. Cedula en la base de datos                 -> dashboard (ya esta todo completo)
+  const discordId = req.session.usuario.id;
   const tieneCedulaDB = Boolean(req.session.usuario.cedulaRegistrada);
-  let tieneRolVerificado = Boolean(req.session.usuario.verificadoDiscord);
 
-  // Sincronizacion de roles en Discord: si ya tiene cedula se le asegura el
-  // rol verificado. Si no tiene cedula pero ya trae el rol verificado de
-  // Discord, no se lo quitamos (evita pelear con el bot).
+  // Regla del flujo (sin importar los roles de Discord):
+  //   SIN cedula -> PRIMERO el formulario de whitelist.
+  //   CON cedula -> panel del ciudadano.
+  // La decision se toma AQUI, en el servidor, para que la pantalla de carga
+  // (que tiene textos fijos) no pueda mostrar estados equivocados.
   try {
-    const roles = await obtenerRolesDelServidor(req.session.usuario.id);
-    const yaTieneVerificadoDiscord = Array.isArray(roles) && roles.includes(ROL_VERIFICADO);
-    tieneRolVerificado = yaTieneVerificadoDiscord || tieneRolVerificado;
-    await actualizarRolVerificacion(req.session.usuario.id, tieneCedulaDB || yaTieneVerificadoDiscord);
+    if (tieneCedulaDB) {
+      await actualizarRolVerificacion(discordId, true);
+      req.session.usuario.verificadoDiscord = true;
+      await new Promise((resolve) => req.session.save(resolve));
+      return res.redirect("/dashboard-user.html");
+    }
+
+    // Sin cedula: aunque Discord diga "Verificado", se corrige a No Verificado
+    // para que el formulario de verificacion aparezca si o si.
+    await actualizarRolVerificacion(discordId, false);
+    req.session.usuario.verificadoDiscord = false;
+    req.session.usuario.roles = await obtenerRolesDelServidor(discordId);
+    await new Promise((resolve) => req.session.save(resolve));
+    return res.redirect("/whitelist.html");
   } catch (error) {
     console.error("[CARGANDO ROLES]", error.message);
+    // Si Discord falla, igual se respeta la regla: sin cedula -> whitelist.
+    return res.redirect(tieneCedulaDB ? "/dashboard-user.html" : "/whitelist.html");
   }
-
-  // Destino: solo con cedula en la base de datos vas al dashboard.
-  // SIN cédula (da igual si tienes rol verificado o no): vas PRIMERO a la whitelist.
-  let destino;
-  if (tieneCedulaDB) {
-    destino = "/dashboard-user.html";
-  } else {
-    destino = "/whitelist.html";
-  }
-
-  // Mensaje segun el estado (inyectado a la pagina).
-  let estadoTexto = "nada";
-  if (tieneCedulaDB) {
-    estadoTexto = "completo"; // cedula en DB
-  } else {
-    estadoTexto = "sin_cedula"; // sin cedula -> ir a whitelist
-  }
-
-  let html = fs.readFileSync(path.join(__dirname, "public", "cargando.html"), "utf8");
-  html = html.replace("{{NOMBRE_USUARIO}}", escapeHtml(nombre));
-  html = html.replace("{{VERIFICADO}}", tieneCedulaDB ? "true" : "false");
-  html = html.replace("{{ESTADO}}", estadoTexto);
-  html = html.replace("{{DESTINO}}", destino);
-  res.send(html);
 });
 
 /* ===================== DISCORD OAUTH2 ===================== */
@@ -684,10 +670,13 @@ app.post("/api/whitelist", async (req, res) => {
   }
   try {
     // La verificación ya NO se guarda en BD: se notifica a Discord por rol.
+    // Al enviar el formulario se asegura No Verificado y se QUITA Verificado,
+    // para que no queden ambos roles a la vez y el formulario no se salte.
     try {
-      await agregarRolDiscord(req.session.usuario.id, ROL_NO_VERIFICADO, "Formulario de verificación enviado desde la web");
+      await actualizarRolVerificacion(req.session.usuario.id, false);
+      req.session.usuario.verificadoDiscord = false;
     } catch (errorRol) {
-      console.error("[WHITELIST] No se pudo agregar el rol de no verificado:", errorRol.message);
+      console.error("[WHITELIST] No se pudo ajustar los roles de verificacion:", errorRol.message);
     }
 
     const campos = Object.entries(respuestas).map(([pregunta, respuesta]) => ({
@@ -751,25 +740,16 @@ app.get("/api/whitelist/status", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
     const roles = await obtenerRolesDelServidor(req.session.usuario.id);
-    const tieneNoVerificado = Array.isArray(roles) && roles.includes(ROL_NO_VERIFICADO);
-    const tieneVerificado = Array.isArray(roles) && roles.includes(ROL_VERIFICADO);
+    const cedula = await buscarUsuarioPorDiscord(req.session.usuario.id);
 
-    // ✅ Con rol VERIFICADO (1561032118962880570): NO se muestra el formulario.
-    if (tieneVerificado) {
-      const cedula = await buscarUsuarioPorDiscord(req.session.usuario.id);
-      return res.json({
-        estado: cedula ? "verificado" : "verificado_sin_cedula",
-        redirect: cedula ? "/dashboard-user.html" : "/crear-cedula.html",
-      });
+    // Primero la cedula: sin cedula SIEMPRE se muestra el formulario de
+    // whitelist, aunque Discord todavia tenga el rol de Verificado.
+    if (!cedula) {
+      return res.json({ estado: "sin_cedula", redirect: "/whitelist.html" });
     }
 
-    // ✅ Con rol NO VERIFICADO (1561032118962880569): SÍ se muestra el formulario.
-    if (tieneNoVerificado) {
-      return res.json({ estado: "no_verificado", redirect: "/whitelist.html" });
-    }
-
-    // Sin ninguno de los dos roles: también se muestra el formulario.
-    return res.json({ estado: "sin_solicitud", redirect: "/whitelist.html" });
+    // Con cedula ya completa, al panel del ciudadano.
+    return res.json({ estado: "verificado", redirect: "/dashboard-user.html" });
   } catch (error) {
     console.error("[WHITELIST STATUS]", error.message);
     return res.status(500).json({ error: "No se pudo consultar el estado de la verificación." });
@@ -921,7 +901,7 @@ app.get("/api/usuario", async (req, res) => {
 
     req.session.usuario.cedula = cedulaActualizada;
     req.session.usuario.cedulaRegistrada = Boolean(cedulaActualizada);
-    req.session.usuario.verificadoDiscord = rolesActualizados.includes(ROL_VERIFICADO);
+    req.session.usuario.verificadoDiscord = Boolean(cedulaActualizada) && rolesActualizados.includes(ROL_VERIFICADO);
     req.session.usuario.roles = rolesActualizados;
     req.session.usuario.estaEnServidor = estaEnServidor;
     req.session.usuario.whitelistPendiente = tieneWhitelistPendiente;
