@@ -410,19 +410,62 @@ function obtenerAvatarUrl(usuario) {
   return `https://cdn.discordapp.com/avatars/${usuario.id}/${usuario.avatar}.${extension}?size=256`;
 }
 
-// Estado real de la whitelist del usuario. Mira las ultimas 5 solicitudes y
-// da prioridad a una aceptada: si el staff acepto una anterior y despues
-// quedaron filas pendientes/denegadas de pruebas, el usuario no se traba en
-// la pagina de pendiente; avanza al paso de crear la cedula.
-async function estadoWhitelistResumen(discordId) {
-  // La verificación ya NO depende de la BD: solo de roles de Discord.
+/* Estado de la whitelist segun los roles de Discord, reflejado en MySQL.
+ * - Rol Verificado (1561032118962880570) -> estado 'verificado'.
+ *   Si no hay formulario previo, revisado_por/respuestas quedan NULL.
+ * - Rol No Verificado (1561032118962880569) o sin roles -> 'no_verificado'. */
+async function estadoWhitelistResumen(discordId, username = "") {
   try {
     const roles = await obtenerRolesDelServidor(discordId);
     if (!Array.isArray(roles)) return null;
-    if (roles.includes(ROL_VERIFICADO)) return "verificado";
-    if (roles.includes(ROL_NO_VERIFICADO)) return "no_verificado";
-    return null;
-  } catch {
+    const verificado = roles.includes(ROL_VERIFICADO);
+
+    if (verificado) {
+      const [filas] = await pool.execute(
+        `SELECT id FROM whitelist_solicitudes
+         WHERE discord_id = ? AND estado IN ('aceptada','verificado')
+         ORDER BY id DESC LIMIT 1`,
+        [discordId],
+      );
+      if (filas.length) {
+        await pool.execute(
+          "UPDATE whitelist_solicitudes SET estado = 'verificado' WHERE id = ?",
+          [filas[0].id],
+        );
+      } else {
+        await pool.execute(
+          `INSERT INTO whitelist_solicitudes
+             (discord_id, discord_username, respuestas, estado, revisado_por, motivo_denegacion)
+           VALUES (?, ?, NULL, 'verificado', NULL, NULL)`,
+          [discordId, username || null],
+        );
+      }
+      return "verificado";
+    }
+
+    const [pendientes] = await pool.execute(
+      `SELECT id FROM whitelist_solicitudes
+       WHERE discord_id = ? AND estado = 'pendiente' ORDER BY id DESC LIMIT 1`,
+      [discordId],
+    );
+    if (pendientes.length) return "pendiente";
+
+    const [actualizadas] = await pool.execute(
+      `UPDATE whitelist_solicitudes SET estado = 'no_verificado'
+       WHERE discord_id = ? AND estado <> 'denegada'`,
+      [discordId],
+    );
+    if (!actualizadas.affectedRows) {
+      await pool.execute(
+        `INSERT INTO whitelist_solicitudes
+           (discord_id, discord_username, respuestas, estado, revisado_por, motivo_denegacion)
+         VALUES (?, ?, NULL, 'no_verificado', NULL, NULL)`,
+        [discordId, username || null],
+      );
+    }
+    return "no_verificado";
+  } catch (error) {
+    console.error("[WHITELIST ESTADO]", error.message);
     return null;
   }
 }
@@ -451,32 +494,48 @@ app.get("/cargando", async (req, res) => {
   }
 
   const discordId = req.session.usuario.id;
-  const tieneCedulaDB = Boolean(req.session.usuario.cedulaRegistrada);
+  const nombre = req.session.usuario.nombre || req.session.usuario.username;
 
-  // Regla del flujo (sin importar los roles de Discord):
-  //   SIN cedula -> PRIMERO el formulario de whitelist.
-  //   CON cedula -> panel del ciudadano.
-  // La decision se toma AQUI, en el servidor, para que la pantalla de carga
-  // (que tiene textos fijos) no pueda mostrar estados equivocados.
   try {
-    if (tieneCedulaDB) {
-      await actualizarRolVerificacion(discordId, true);
-      req.session.usuario.verificadoDiscord = true;
-      await new Promise((resolve) => req.session.save(resolve));
-      return res.redirect("/dashboard-user.html");
+    const cedula = await buscarUsuarioPorDiscord(discordId);
+    req.session.usuario.cedulaRegistrada = Boolean(cedula);
+    req.session.usuario.cedula = cedula;
+
+    const estadoWhitelist = await estadoWhitelistResumen(
+      discordId,
+      req.session.usuario.username,
+    );
+    const verificado = estadoWhitelist === "verificado";
+    req.session.usuario.verificadoDiscord = verificado;
+    req.session.usuario.estadoWhitelist = estadoWhitelist;
+    await new Promise((resolve) => req.session.save(resolve));
+
+    // La plantilla cargando.html decide que escena mostrar con {{ESTADO}}:
+    //   completo              -> ya tiene cedula -> dashboard
+    //   verificado_sin_cedula -> rol verificado, falta cedula -> crear-cedula
+    //   nada                  -> debe verificarse -> whitelist
+    let estadoTexto = "nada";
+    let destino = "/whitelist.html";
+    if (cedula) {
+      estadoTexto = "completo";
+      destino = "/dashboard-user.html";
+    } else if (verificado) {
+      estadoTexto = "verificado_sin_cedula";
+      destino = "/crear-cedula.html";
+    } else if (estadoWhitelist === "pendiente") {
+      estadoTexto = "nada";
+      destino = "/whitelist-pendiente.html";
     }
 
-    // Sin cedula: aunque Discord diga "Verificado", se corrige a No Verificado
-    // para que el formulario de verificacion aparezca si o si.
-    await actualizarRolVerificacion(discordId, false);
-    req.session.usuario.verificadoDiscord = false;
-    req.session.usuario.roles = await obtenerRolesDelServidor(discordId);
-    await new Promise((resolve) => req.session.save(resolve));
-    return res.redirect("/whitelist.html");
+    let html = fs.readFileSync(path.join(__dirname, "public", "cargando.html"), "utf8");
+    html = html.replace("{{NOMBRE_USUARIO}}", escapeHtml(nombre));
+    html = html.replace("{{VERIFICADO}}", verificado ? "true" : "false");
+    html = html.replace("{{ESTADO}}", estadoTexto);
+    html = html.replace("{{DESTINO}}", destino);
+    return res.send(html);
   } catch (error) {
-    console.error("[CARGANDO ROLES]", error.message);
-    // Si Discord falla, igual se respeta la regla: sin cedula -> whitelist.
-    return res.redirect(tieneCedulaDB ? "/dashboard-user.html" : "/whitelist.html");
+    console.error("[CARGANDO]", error.message);
+    return res.redirect("/iniciar-sesion.html");
   }
 });
 
@@ -563,7 +622,7 @@ app.get("/auth/discord/callback", async (req, res) => {
     const usuarioRegistrado = await buscarUsuarioPorDiscord(usuario.id);
 
     paso = "base de datos MySQL (estado de whitelist)";
-    const estadoWhitelist = await estadoWhitelistResumen(usuario.id);
+    const estadoWhitelist = await estadoWhitelistResumen(usuario.id, usuario.username);
 
     req.session.usuario = {
       id: usuario.id,
@@ -669,9 +728,16 @@ app.post("/api/whitelist", async (req, res) => {
     return res.status(400).json({ error: "Las respuestas son obligatorias." });
   }
   try {
-    // La verificación ya NO se guarda en BD: se notifica a Discord por rol.
-    // Al enviar el formulario se asegura No Verificado y se QUITA Verificado,
-    // para que no queden ambos roles a la vez y el formulario no se salte.
+    // Guardar la solicitud en MySQL para que el bot pueda aprobarla.
+    const [insertado] = await pool.execute(
+      `INSERT INTO whitelist_solicitudes
+         (discord_id, discord_username, respuestas, estado, revisado_por, motivo_denegacion)
+       VALUES (?, ?, ?, 'pendiente', NULL, NULL)`,
+      [req.session.usuario.id, req.session.usuario.username || null, JSON.stringify(respuestas)],
+    );
+    const solicitudId = insertado.insertId;
+
+    // Al enviar el formulario se asegura No Verificado y se QUITA Verificado.
     try {
       await actualizarRolVerificacion(req.session.usuario.id, false);
       req.session.usuario.verificadoDiscord = false;
@@ -709,13 +775,13 @@ app.post("/api/whitelist", async (req, res) => {
                 type: 2,
                 style: 3,
                 label: "ACEPTAR",
-                custom_id: `whitelist:aceptar:${req.session.usuario.id}:${Date.now()}`,
+                custom_id: `whitelist:aceptar:${solicitudId}:${req.session.usuario.id}`,
               },
               {
                 type: 2,
                 style: 4,
                 label: "DENEGAR",
-                custom_id: `whitelist:denegar:${req.session.usuario.id}:${Date.now()}`,
+                custom_id: `whitelist:denegar:${solicitudId}:${req.session.usuario.id}`,
               },
             ],
           },
@@ -739,17 +805,20 @@ app.post("/api/whitelist", async (req, res) => {
 app.get("/api/whitelist/status", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
-    const roles = await obtenerRolesDelServidor(req.session.usuario.id);
-    const cedula = await buscarUsuarioPorDiscord(req.session.usuario.id);
+    const discordId = req.session.usuario.id;
+    const estado = await estadoWhitelistResumen(discordId, req.session.usuario.username);
+    const cedula = await buscarUsuarioPorDiscord(discordId);
 
-    // Primero la cedula: sin cedula SIEMPRE se muestra el formulario de
-    // whitelist, aunque Discord todavia tenga el rol de Verificado.
-    if (!cedula) {
-      return res.json({ estado: "sin_cedula", redirect: "/whitelist.html" });
+    if (cedula) {
+      return res.json({ estado: "verificado", redirect: "/dashboard-user.html" });
     }
-
-    // Con cedula ya completa, al panel del ciudadano.
-    return res.json({ estado: "verificado", redirect: "/dashboard-user.html" });
+    if (estado === "verificado") {
+      return res.json({ estado: "verificado_sin_cedula", redirect: "/crear-cedula.html" });
+    }
+    if (estado === "pendiente") {
+      return res.json({ estado: "pendiente", redirect: "/whitelist-pendiente.html" });
+    }
+    return res.json({ estado: "no_verificado", redirect: "/whitelist.html" });
   } catch (error) {
     console.error("[WHITELIST STATUS]", error.message);
     return res.status(500).json({ error: "No se pudo consultar el estado de la verificación." });
@@ -3050,7 +3119,7 @@ app.post("/api/twitter/publicaciones", async (req, res) => {
     const imagenUrl = textoTwitter(req.body?.imagenUrl, 2_500_000);
     if (!nombre || !descripcion) return res.status(400).json({ error: "El nombre y la descripción son obligatorios." });
     if (!imagenTwitterValida(imagenUrl)) return res.status(400).json({ error: "La imagen debe ser una URL válida o una imagen cargada." });
-    const [resultado] = await pool.execute(`INSERT INTO twitter_publicaciones (cuenta_id, nombre, descripcion, imagen_url) VALUES (?, ?, ?, ?)`, [cuenta.id, nombre, descripcion, imagenUrl || null]);
+    const [resultado] = await pool.execute(`INSERT INTO twitter_publicaciones (cuenta_id, nombre, descripcion, imagen_url) VALUES (?, ?, ?, ?) RETURNING id`, [cuenta.id, nombre, descripcion, imagenUrl || null]);
     const notificados = await notificarSeguidoresTwitter(cuenta, { nombre, descripcion });
     return res.status(201).json({ correcto: true, id: resultado.insertId, notificados });
   } catch (error) {
