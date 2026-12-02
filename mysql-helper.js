@@ -52,13 +52,17 @@ function claveDe(ruta) {
 }
 
 async function cargarCache() {
-  const [filas] = await pool.execute("SELECT archivo, contenido FROM bot_data_archivos");
-  for (const f of filas) {
-    let v = f.contenido;
-    if (typeof v === "string") { try { v = JSON.parse(v); } catch {} }
-    cache.set(String(f.archivo), v);
+  try {
+    const [filas] = await pool.execute("SELECT archivo, contenido FROM bot_data_archivos");
+    for (const f of filas) {
+      let v = f.contenido;
+      if (typeof v === "string") { try { v = JSON.parse(v); } catch {} }
+      cache.set(String(f.archivo), v);
+    }
+    console.log(`[MYSQL-HELPER] ${cache.size} JSON cargados en caché.`);
+  } catch {
+    console.log("[MYSQL-HELPER] Tabla bot_data_archivos no disponible; se usan tablas reales.");
   }
-  console.log(`[MYSQL-HELPER] ${cache.size} JSON cargados en caché.`);
 }
 
 function persistir(nombre, datos) {
