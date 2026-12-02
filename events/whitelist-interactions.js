@@ -115,6 +115,50 @@ async function guardarSolicitudWhitelist(discordId, username, respuestas) {
   return resultado.insertId;
 }
 
+/* Sincroniza el estado de whitelist_solicitudes con los roles actuales de Discord.
+   - Rol Verificado (1561032118962880570) -> estado 'verificado'.
+   - Rol No Verificado (1561032118962880569) -> estado 'no_verificado'.
+   - Sin ninguno -> 'no_verificado'.
+   Siempre reutiliza la última fila del usuario (nunca duplica). */
+async function sincronizarEstadoWhitelist(discordId, username, roles) {
+  const verificado = roles.includes(ROL_APROBADA);
+  const noVerificado = roles.includes(ROL_PENDIENTE);
+
+  let nuevoEstado;
+  if (verificado) nuevoEstado = "verificado";
+  else if (noVerificado) nuevoEstado = "no_verificado";
+  else nuevoEstado = "no_verificado";
+
+  const [filas] = await pool.execute(
+    `SELECT id, estado FROM whitelist_solicitudes WHERE discord_id = ? ORDER BY id DESC LIMIT 1`,
+    [discordId],
+  );
+  const fila = filas[0];
+
+  if (fila) {
+    // Si ya está aprobada por staff, no la sobrescribimos automáticamente
+    // solo porque falte el rol; el staff decide cuándo volver a poner pendiente.
+    if (fila.estado === "aceptada" && nuevoEstado !== "verificado") {
+      return fila.estado;
+    }
+    await pool.execute(
+      `UPDATE whitelist_solicitudes
+          SET estado = ?, discord_username = ?
+        WHERE id = ?`,
+      [nuevoEstado, username || null, fila.id],
+    );
+    return nuevoEstado;
+  }
+
+  await pool.execute(
+    `INSERT INTO whitelist_solicitudes
+       (discord_id, discord_username, respuestas, estado, revisado_por, motivo_denegacion)
+     VALUES (?, ?, NULL, ?, NULL, NULL)`,
+    [discordId, username || null, nuevoEstado],
+  );
+  return nuevoEstado;
+}
+
 async function iniciarWhitelistDiscord(interaction) {
   const diferido = await deferir(interaction, { flags: MessageFlags.Ephemeral });
   if (!diferido) return false;
@@ -212,19 +256,29 @@ async function iniciarWhitelistDiscord(interaction) {
   return true;
 }
 
-async function aceptarWhitelist(interaction, solicitudId, discordId) {
+async function aceptarWhitelist(interaction, solicitudId, staffId) {
+  // Obtener el discord_id del SOLICITANTE (no del staff que hace clic)
+  const [filas] = await pool.execute(
+    `SELECT discord_id FROM whitelist_solicitudes WHERE id = ? AND estado = 'pendiente' LIMIT 1`,
+    [solicitudId],
+  );
+  if (!filas.length) {
+    return responder(interaction, { content: "Esta solicitud ya no existe o fue revisada.", flags: MessageFlags.Ephemeral });
+  }
+  const solicitanteId = filas[0].discord_id;
+
   const [resultado] = await pool.execute(
     `UPDATE whitelist_solicitudes
      SET estado = 'aceptada', revisado_por = ?, motivo_denegacion = NULL
      WHERE id = ? AND estado = 'pendiente'`,
-    [interaction.user.id, solicitudId],
+    [staffId, solicitudId],
   );
 
   if (resultado.affectedRows === 0) {
     return responder(interaction, { content: "Esta solicitud ya fue revisada.", flags: MessageFlags.Ephemeral });
   }
 
-  const miembro = await interaction.guild.members.fetch(discordId);
+  const miembro = await interaction.guild.members.fetch(solicitanteId);
   await miembro.roles.add(ROL_APROBADA, "Whitelist aprobada");
   await miembro.roles.remove(ROL_PENDIENTE, "Whitelist aprobada");
 
@@ -258,21 +312,30 @@ async function mostrarModalDenegacion(interaction, solicitudId, discordId) {
   await interaction.showModal(modal);
 }
 
-async function denegarWhitelist(interaction, solicitudId, discordId, mensajeIdOriginal) {
+async function denegarWhitelist(interaction, solicitudId, staffId, mensajeIdOriginal) {
+  // Obtener el discord_id del SOLICITANTE (no del staff que hace clic)
+  const [filas] = await pool.execute(
+    `SELECT discord_id FROM whitelist_solicitudes WHERE id = ? AND estado = 'pendiente' LIMIT 1`,
+    [solicitudId],
+  );
+  if (!filas.length) {
+    return responder(interaction, { content: "Esta solicitud ya no existe o fue revisada.", flags: MessageFlags.Ephemeral });
+  }
+  const solicitanteId = filas[0].discord_id;
   const motivo = interaction.fields.getTextInputValue("motivo");
 
   const [resultado] = await pool.execute(
     `UPDATE whitelist_solicitudes
      SET estado = 'denegada', revisado_por = ?, motivo_denegacion = ?
      WHERE id = ? AND estado = 'pendiente'`,
-    [interaction.user.id, motivo, solicitudId],
+    [staffId, motivo, solicitudId],
   );
 
   if (resultado.affectedRows === 0) {
     return responder(interaction, { content: "Esta solicitud ya fue revisada.", flags: MessageFlags.Ephemeral });
   }
 
-  const miembro = await interaction.guild.members.fetch(discordId);
+  const miembro = await interaction.guild.members.fetch(solicitanteId);
   await miembro.roles.remove(ROL_PENDIENTE, "Whitelist denegada");
 
   await miembro.send(`❌ Tu whitelist de Medellín RP fue denegada.\n**Motivo:** ${motivo}`).catch(() => null);
@@ -395,10 +458,20 @@ async function cancelarFormularioDiscord(interaction) {
   return true;
 }
 
+async function sincronizarRolesMiembro(miembro) {
+  try {
+    const roles = miembro.roles.cache.map((r) => r.id);
+    await sincronizarEstadoWhitelist(miembro.id, miembro.user.username, roles);
+  } catch (error) {
+    console.error("[WHITELIST] sincronizarRolesMiembro:", error.message);
+  }
+}
+
 module.exports = {
   name: Events.InteractionCreate,
   manejarInteraccionWhitelist,
   cancelarFormularioDiscord,
+  sincronizarRolesMiembro,
 
   async execute(interaction) {
     if (yaProcesada(interaction)) return;
@@ -408,7 +481,7 @@ module.exports = {
       console.error("[WHITELIST] Error procesando interacción:", error);
       const mensaje = error.code === 50278
         ? `${EMOJI_DENEGADO} No puedo enviarte mensajes directos porque tu cuenta no tiene un servidor en común con el bot. Únete al servidor oficial y vuelve a intentarlo.`
-        : "❌ No se pudo procesar la whitelist. Revisa la consola del bot y los permisos del canal.";
+        : `❌ Error: ${error.message}`;
       await responder(interaction, { content: mensaje, flags: MessageFlags.Ephemeral }).catch(() => {});
     }
   },
