@@ -71,7 +71,6 @@ async function deferir(interaction, opciones = {}) {
     }
     return true;
   } catch (error) {
-    // 40060 = ya fue contestada; 10062 = ya expiró / no existe.
     if (error.code === 40060 || error.code === 10062) return false;
     throw error;
   }
@@ -86,7 +85,6 @@ async function responder(interaction, opciones) {
     }
     return true;
   } catch (error) {
-    // 40060 = ya fue contestada; 10062 = ya expiró.
     if (error.code === 40060 || error.code === 10062) return false;
     if (error.code !== 50278) console.error("[WHITELIST] responder:", error.message);
     return false;
@@ -120,63 +118,68 @@ async function guardarSolicitudWhitelist(discordId, username, respuestas) {
 async function iniciarWhitelistDiscord(interaction) {
   const diferido = await deferir(interaction, { flags: MessageFlags.Ephemeral });
   if (!diferido) return false;
+
+  if (formulariosActivos.has(interaction.user.id)) {
+    return responder(interaction, { content: `${EMOJI_ESPERA} Ya tienes un formulario abierto en tus mensajes directos. Usa el botón **Cancelar formulario** para detenerlo.`, flags: MessageFlags.Ephemeral });
+  }
+
+  const [pendientes] = await pool.execute(
+    `SELECT id FROM whitelist_solicitudes WHERE discord_id = ? AND estado = 'pendiente' ORDER BY id DESC LIMIT 1`,
+    [interaction.user.id],
+  );
+  if (pendientes.length) {
+    return responder(interaction, { content: `${EMOJI_ESPERA} Ya tienes una whitelist pendiente. Espera la revisión del equipo.`, flags: MessageFlags.Ephemeral });
+  }
+
+  if (interaction.member?.roles.cache.has(ROL_APROBADA)) {
+    return responder(interaction, { content: `${EMOJI_ACEPTADO} Tu whitelist ya está aprobada.`, flags: MessageFlags.Ephemeral });
+  }
+
+  let dm;
   try {
-    if (formulariosActivos.has(interaction.user.id)) {
-      return responder(interaction, { content: `${EMOJI_ESPERA} Ya tienes un formulario abierto en tus mensajes directos. Usa el botón **Cancelar formulario** para detenerlo.`, flags: MessageFlags.Ephemeral });
-    }
-    const [pendientes] = await pool.execute(
-      `SELECT id FROM whitelist_solicitudes WHERE discord_id = ? AND estado = 'pendiente' ORDER BY id DESC LIMIT 1`,
-      [interaction.user.id],
-    );
-    if (pendientes.length) {
-      return responder(interaction, { content: `${EMOJI_ESPERA} Ya tienes una whitelist pendiente. Espera la revisión del equipo.`, flags: MessageFlags.Ephemeral });
-    }
-    if (interaction.member?.roles.cache.has(ROL_APROBADA)) {
-      return responder(interaction, { content: `${EMOJI_ACEPTADO} Tu whitelist ya está aprobada.`, flags: MessageFlags.Ephemeral });
-    }
-    let dm;
-    try { dm = await interaction.user.createDM(); }
-    catch { return responder(interaction, { content: `${EMOJI_DENEGADO} No pude enviarte la whitelist por DM porque tu cuenta no tiene un servidor en común con el bot. Únete al servidor oficial: https://discord.gg/BcHQFm4Pc y vuelve a pulsar el botón del panel.`, flags: MessageFlags.Ephemeral }); }
+    dm = await interaction.user.createDM();
+  } catch {
+    return responder(interaction, { content: `${EMOJI_DENEGADO} No pude enviarte la whitelist por DM porque tu cuenta no tiene un servidor en común con el bot. Únete al servidor oficial: https://discord.gg/BcHQFm4Pc y vuelve a pulsar el botón del panel.`, flags: MessageFlags.Ephemeral });
+  }
 
-    const formularioActivo = { cancelado: false, resolverCancelacion: null };
-    formulariosActivos.set(interaction.user.id, formularioActivo);
-    const respuestas = {};
+  const formularioActivo = { cancelado: false, resolverCancelacion: null };
+  formulariosActivos.set(interaction.user.id, formularioActivo);
+  const respuestas = {};
+
+  try {
     try {
-      try {
-        await dm.send({ content: `📋 **Whitelist de ${NOMBRE_SERVIDOR}**\nResponde las siguientes preguntas. Tienes 5 minutos por pregunta.`, components: [filaCancelarWhitelist(interaction.user.id)] });
-      } catch (error) {
-        if (error.code === 50278) {
-          return responder(interaction, { content: `${EMOJI_DENEGADO} No puedo enviarte la whitelist por DM porque tu cuenta no tiene un servidor en común con el bot. Únete al servidor oficial: https://discord.gg/BcHQFm4Pc y vuelve a pulsar el botón del panel.`, flags: MessageFlags.Ephemeral });
-        }
-        throw error;
+      await dm.send({ content: `📋 **Whitelist de ${NOMBRE_SERVIDOR}**\nResponde las siguientes preguntas. Tienes 5 minutos por pregunta.`, components: [filaCancelarWhitelist(interaction.user.id)] });
+    } catch (error) {
+      if (error.code === 50278) {
+        return responder(interaction, { content: `${EMOJI_DENEGADO} No puedo enviarte la whitelist por DM porque tu cuenta no tiene un servidor en común con el bot. Únete al servidor oficial: https://discord.gg/BcHQFm4Pc y vuelve a pulsar el botón del panel.`, flags: MessageFlags.Ephemeral });
       }
-      await responder(interaction, { content: `${EMOJI_ESPERA} Formulario iniciado. Revisa tus mensajes directos de Discord.`, flags: MessageFlags.Ephemeral });
-      for (let i = 0; i < PREGUNTAS_WHITELIST.length; i += 1) {
-        const pregunta = PREGUNTAS_WHITELIST[i];
-        await dm.send({ content: `**${i + 1}/${PREGUNTAS_WHITELIST.length}** ${pregunta}`, components: [filaCancelarWhitelist(interaction.user.id)] });
-        const respuestasDM = dm.awaitMessages({
-          filter: (mensaje) => mensaje.author.id === interaction.user.id,
-          max: 1,
-          time: 300000,
-          errors: ["time"],
-        }).catch(() => null);
-        const cancelacion = new Promise((resolve) => { formularioActivo.resolverCancelacion = resolve; });
-        const resultadoFormulario = await Promise.race([respuestasDM, cancelacion]);
-        if (formularioActivo.cancelado || !resultadoFormulario?.first) {
-          await dm.send(`${EMOJI_DENEGADO} El formulario fue cancelado. Puedes iniciar uno nuevo cuando quieras.`).catch(() => null);
-          return;
-        }
-        respuestas[`respuesta_${i + 1}`] = resultadoFormulario.first().content.trim().slice(0, 1000);
-      }
+      throw error;
+    }
 
-      const solicitudId = await guardarSolicitudWhitelist(
-        interaction.user.id,
-        interaction.user.username,
-        respuestas,
-      );
-      await interaction.guild.members.fetch(interaction.user.id).then((miembro) => miembro.roles.add(ROL_PENDIENTE, "Whitelist pendiente")).catch(() => null);
-      const campos = PREGUNTAS_WHITELIST.map((pregunta, indice) => ({ name: pregunta.slice(0, 256), value: respuestas[`respuesta_${indice + 1}`] || "Sin respuesta", inline: false }));
-      const embed = new EmbedBuilder()
+    await responder(interaction, { content: `${EMOJI_ESPERA} Formulario iniciado. Revisa tus mensajes directos de Discord.`, flags: MessageFlags.Ephemeral });
+
+    for (let i = 0; i < PREGUNTAS_WHITELIST.length; i += 1) {
+      const pregunta = PREGUNTAS_WHITELIST[i];
+      await dm.send({ content: `**${i + 1}/${PREGUNTAS_WHITELIST.length}** ${pregunta}`, components: [filaCancelarWhitelist(interaction.user.id)] });
+      const respuestasDM = dm.awaitMessages({
+        filter: (mensaje) => mensaje.author.id === interaction.user.id,
+        max: 1,
+        time: 300000,
+        errors: ["time"],
+      }).catch(() => null);
+      const cancelacion = new Promise((resolve) => { formularioActivo.resolverCancelacion = resolve; });
+      const resultadoFormulario = await Promise.race([respuestasDM, cancelacion]);
+      if (formularioActivo.cancelado || !resultadoFormulario?.first) {
+        await dm.send(`${EMOJI_DENEGADO} El formulario fue cancelado. Puedes iniciar uno nuevo cuando quieras.`).catch(() => null);
+        return;
+      }
+      respuestas[`respuesta_${i + 1}`] = resultadoFormulario.first().content.trim().slice(0, 1000);
+    }
+
+    const solicitudId = await guardarSolicitudWhitelist(interaction.user.id, interaction.user.username, respuestas);
+    await interaction.guild.members.fetch(interaction.user.id).then((miembro) => miembro.roles.add(ROL_PENDIENTE, "Whitelist pendiente")).catch(() => null);
+    const campos = PREGUNTAS_WHITELIST.map((pregunta, indice) => ({ name: pregunta.slice(0, 256), value: respuestas[`respuesta_${indice + 1}`] || "Sin respuesta", inline: false }));
+    const embed = new EmbedBuilder()
       .setColor(0xffd166)
       .setTitle(`${EMOJI_FORMULARIO || "📋"} NUEVA SOLICITUD DE WHITELIST`)
       .setDescription(`${EMOJI_ESPERA} El usuario <@${interaction.user.id}> envió una solicitud desde Discord.\n**Estado:** Pendiente de revisión`)
