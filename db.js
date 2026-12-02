@@ -3,10 +3,10 @@ const mysql = require("mysql2/promise");
 require("dotenv").config();
 
 const configuracion = {
-  host: process.env.MYSQL_HOST || "1wglyngtn9y100oz.gateway01.us-east-1.prod.aws.tidbcloud.com",
+  host: process.env.MYSQL_HOST || "gateway01.us-west-2.prod.aws.tidbcloud.com",
   port: Number(process.env.MYSQL_PORT || 4000),
   database: process.env.MYSQL_DATABASE || "medellin",
-  user: process.env.MYSQL_USER || "1wglyngtn9y100oz.root",
+  user: process.env.MYSQL_USER || "3yX2waWfwbvFERY.root",
   password: process.env.MYSQL_PASSWORD || "",
   // El endpoint publico de TiDB Cloud exige TLS.
   ssl: {
