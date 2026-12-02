@@ -2,11 +2,17 @@
 const mysql = require("mysql2/promise");
 require("dotenv").config();
 const pool = mysql.createPool({
-  host: process.env.MYSQL_HOST || "2.56.246.128",
-  port: Number(process.env.MYSQL_PORT || 3306),
-  database: process.env.MYSQL_DATABASE || "s61796_medellin",
-  user: process.env.MYSQL_USER || "u61796_rJwfDT6PRv",
-  password: process.env.MYSQL_PASSWORD || "jkP5qyB7p3b12+O@mw4ZiDKE",
+  host: process.env.MYSQL_HOST || "1wglyngtn9y100oz.gateway01.us-east-1.prod.aws.tidbcloud.com",
+  port: Number(process.env.MYSQL_PORT || 4000),
+  database: process.env.MYSQL_DATABASE || "medellin",
+  user: process.env.MYSQL_USER || "1wglyngtn9y100oz.root",
+  password: process.env.MYSQL_PASSWORD || "",
+  // TiDB Cloud public endpoint exige TLS.
+  ssl: {
+    minVersion: "TLSv1.2",
+    rejectUnauthorized: String(process.env.MYSQL_SSL_REJECT || "true") !== "false",
+    ...(process.env.MYSQL_SSL_CA ? { ca: process.env.MYSQL_SSL_CA } : {}),
+  },
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
