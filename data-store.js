@@ -22,8 +22,12 @@ function contar(v) {
 
 async function getAsync(nombre, fallback) {
   if (!pool) return fallback;
-  const [filas] = await pool.execute("SELECT contenido FROM bot_data_archivos WHERE archivo = ?", [nombre]);
-  return filas.length ? parsear(filas[0].contenido, fallback) : fallback;
+  try {
+    const [filas] = await pool.execute("SELECT contenido FROM bot_data_archivos WHERE archivo = ?", [nombre]);
+    return filas.length ? parsear(filas[0].contenido, fallback) : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 // Caché síncrona (para las llamadas sync de index.js)
@@ -32,11 +36,16 @@ let iniciado = false;
 
 async function iniciar() {
   if (!pool) return 0;
-  const [filas] = await pool.execute("SELECT archivo, contenido FROM bot_data_archivos");
-  cache.clear();
-  for (const f of filas) cache.set(String(f.archivo), parsear(f.contenido, null));
-  iniciado = true;
-  console.log(`[DATA-STORE] ${cache.size} archivo(s) cargados desde MySQL.`);
+  try {
+    const [filas] = await pool.execute("SELECT archivo, contenido FROM bot_data_archivos");
+    cache.clear();
+    for (const f of filas) cache.set(String(f.archivo), parsear(f.contenido, null));
+    iniciado = true;
+    console.log(`[DATA-STORE] ${cache.size} archivo(s) cargados desde MySQL.`);
+  } catch {
+    iniciado = true;
+    console.log("[DATA-STORE] Tabla bot_data_archivos no disponible; se usan tablas reales (usuarios, saldos, etc.).");
+  }
   return cache.size;
 }
 
