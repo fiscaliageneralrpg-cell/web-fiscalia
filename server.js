@@ -816,7 +816,10 @@ app.get("/api/whitelist/status", async (req, res) => {
       return res.json({ estado: "verificado_sin_cedula", redirect: "/crear-cedula.html" });
     }
     if (estado === "pendiente") {
-      return res.json({ estado: "pendiente", redirect: "/whitelist-pendiente.html" });
+      // Ojo: whitelist-pendiente.html recarga CUALQUIER redirect que llegue
+      // aqui. Para pendiente NO se devuelve redirect: la propia página ya
+      // se encarga de seguir consultando hasta que el staff responda.
+      return res.json({ estado: "pendiente", redirect: null });
     }
     return res.json({ estado: "no_verificado", redirect: "/whitelist.html" });
   } catch (error) {
