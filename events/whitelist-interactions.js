@@ -20,6 +20,33 @@ const EMOJI_DENEGADO = "<a:1485274567520948324:1549034139456380978>";
 const EMOJI_FORMULARIO = "<:1543355584793813002:1549408007610302527>";
 const EMOJI_ADMIN = "<a:1334651531206756855:1548832195400040488>";
 const NOMBRE_SERVIDOR = "ã€ŒME:RPã€MedellÃ­n RPï¸±ER:LC";
+
+/* Evita el error 40060 "Interaction has already been acknowledged":
+   una misma interacción nunca se contesta dos veces, aunque llegue duplicada. */
+const interaccionesProcesadas = new Set();
+
+function yaProcesada(interaction) {
+  const id = interaction && interaction.id;
+  if (!id) return false;
+  if (interaccionesProcesadas.has(id)) return true;
+  interaccionesProcesadas.add(id);
+  const temporizador = setTimeout(() => interaccionesProcesadas.delete(id), 60000);
+  if (temporizador.unref) temporizador.unref();
+  return false;
+}
+
+async function responder(interaction, opciones) {
+  try {
+    if (interaction.deferred || interaction.replied) {
+      await interaction.editReply(opciones);
+    } else if (interaction.isRepliable()) {
+      await responder(interaction, opciones);
+    }
+  } catch (error) {
+    // 40060 = ya fue contestada: se ignora, no es un fallo real.
+    if (error.code !== 40060) console.error("[WHITELIST] responder:", error.message);
+  }
+}
 const CANAL_REVISION = "1575310969679380673";
 const PREGUNTAS_WHITELIST = [
   "Â¿CuÃ¡l es tu Discord?",
@@ -181,7 +208,7 @@ async function aceptarWhitelist(interaction, solicitudId, discordId) {
   );
 
   if (resultado.affectedRows === 0) {
-    return interaction.reply({
+    return responder(interaction, {
       content: "Esta solicitud ya fue revisada.",
       flags: MessageFlags.Ephemeral,
     });
@@ -197,7 +224,7 @@ async function aceptarWhitelist(interaction, solicitudId, discordId) {
     )
     .catch(() => null);
 
-  await interaction.reply({
+  await responder(interaction, {
     content: `âœ… Whitelist aprobada para <@${discordId}>.`,
     flags: MessageFlags.Ephemeral,
   });
@@ -245,7 +272,7 @@ async function denegarWhitelist(
   );
 
   if (resultado.affectedRows === 0) {
-    return interaction.reply({
+    return responder(interaction, {
       content: "Esta solicitud ya fue revisada.",
       flags: MessageFlags.Ephemeral,
     });
@@ -263,7 +290,7 @@ async function denegarWhitelist(
       .catch(() => null);
   }
 
-  await interaction.reply({
+  await responder(interaction, {
     content: `âŒ Whitelist denegada para <@${discordId}>.`,
     flags: MessageFlags.Ephemeral,
   });
@@ -287,12 +314,12 @@ async function manejarInteraccionWhitelist(interaction) {
     const discordId = interaction.customId.split(":")[2];
     const formulario = formulariosActivos.get(discordId);
     if (!formulario) {
-      await interaction.reply({ content: "Este formulario ya terminÃ³ o expirÃ³.", flags: MessageFlags.Ephemeral });
+      await responder(interaction, { content: "Este formulario ya terminÃ³ o expirÃ³.", flags: MessageFlags.Ephemeral });
       return true;
     }
     formulario.cancelado = true;
     formulario.resolverCancelacion?.(null);
-    await interaction.reply({ content: "ðŸ›‘ Formulario cancelado. No se creÃ³ ninguna solicitud de whitelist.", flags: MessageFlags.Ephemeral });
+    await responder(interaction, { content: "ðŸ›‘ Formulario cancelado. No se creÃ³ ninguna solicitud de whitelist.", flags: MessageFlags.Ephemeral });
     return true;
   }
 
@@ -311,7 +338,7 @@ async function manejarInteraccionWhitelist(interaction) {
     const discordId = partes[3];
 
     if (!interaction.member?.roles.cache.has(ROL_STAFF_GESTION)) {
-      await interaction.reply({
+      await responder(interaction, {
         content: `${EMOJI_DENEGADO} No tienes permiso para gestionar whitelists.`,
         flags: MessageFlags.Ephemeral,
       });
@@ -337,7 +364,7 @@ async function manejarInteraccionWhitelist(interaction) {
     }
 
     if (!interaction.member?.roles.cache.has(ROL_STAFF_GESTION)) {
-      await interaction.reply({
+      await responder(interaction, {
         content: `${EMOJI_DENEGADO} No tienes permiso para gestionar whitelists.`,
         flags: MessageFlags.Ephemeral,
       });
@@ -355,6 +382,7 @@ module.exports = {
   name: Events.InteractionCreate,
 
   async execute(interaction) {
+    if (yaProcesada(interaction)) return;
     try {
       await manejarInteraccionWhitelist(interaction);
     } catch (error) {
@@ -365,7 +393,7 @@ module.exports = {
       if (interaction.deferred || interaction.replied) {
         await interaction.editReply({ content: mensaje, embeds: [], components: [] }).catch(() => {});
       } else if (interaction.isRepliable()) {
-        await interaction.reply({ content: mensaje, flags: MessageFlags.Ephemeral }).catch(() => {});
+        await responder(interaction, { content: mensaje, flags: MessageFlags.Ephemeral }).catch(() => {});
       }
     }
   },
