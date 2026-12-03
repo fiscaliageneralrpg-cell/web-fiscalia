@@ -865,6 +865,10 @@
         pointer-events: none; overflow: hidden;
       }
 
+      /* Ocultar la nieve mientras haya un modal abierto: evita que los copos
+         se vean dentro de la tarjeta o por encima del fondo oscurecido. */
+      body:has(.modal.open) #nieve { display: none !important; }
+
       .copo {
         position: absolute; top: -24px; border-radius: 50%;
         background: radial-gradient(circle at 30% 30%, #ffffff, #cfe4ff);
@@ -1257,6 +1261,17 @@
           copo.style.animationDelay = -Math.random() * 20 + "s";
           contenedor.appendChild(copo);
         }
+
+        // Ocultar la nieve cuando se abra cualquier modal (compatibilidad
+        // con navegadores que no soportan :has).
+        const actualizarNieve = () => {
+          const abierto = !!document.querySelector(".modal.open");
+          contenedor.style.display = abierto ? "none" : "";
+        };
+        new MutationObserver(actualizarNieve).observe(document.body, {
+          attributes: true, subtree: true, attributeFilter: ["class"],
+        });
+        actualizarNieve();
       })();
 
       let usuarios = [];
