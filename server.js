@@ -422,11 +422,16 @@ async function estadoWhitelistResumen(discordId, username = "") {
 
     // Un solo registro por usuario: se reutiliza siempre la ultima fila.
     const [filas] = await pool.execute(
-      `SELECT id, estado FROM whitelist_solicitudes
+      `SELECT id, estado, motivo_denegacion FROM whitelist_solicitudes
        WHERE discord_id = ? ORDER BY id DESC LIMIT 1`,
       [discordId],
     );
     const fila = filas[0];
+
+    // Si el staff denegó, se conserva el estado y el motivo para mostrarlo en la web.
+    if (fila && fila.estado === "denegada") {
+      return { estado: "denegada", motivo: fila.motivo_denegacion || "" };
+    }
 
     if (verificado) {
       if (fila) {
@@ -442,11 +447,11 @@ async function estadoWhitelistResumen(discordId, username = "") {
           [discordId, username || null],
         );
       }
-      return "verificado";
+      return { estado: "verificado", motivo: "" };
     }
 
     // Ya envió el formulario y está esperando: no se sobrescribe.
-    if (fila && fila.estado === "pendiente") return "pendiente";
+    if (fila && fila.estado === "pendiente") return { estado: "pendiente", motivo: "" };
 
     if (fila) {
       await pool.execute(
@@ -461,7 +466,7 @@ async function estadoWhitelistResumen(discordId, username = "") {
         [discordId, username || null],
       );
     }
-    return "no_verificado";
+    return { estado: "no_verificado", motivo: "" };
   } catch (error) {
     console.error("[WHITELIST ESTADO]", error.message);
     return null;
@@ -503,9 +508,10 @@ app.get("/cargando", async (req, res) => {
       discordId,
       req.session.usuario.username,
     );
-    const verificado = estadoWhitelist === "verificado";
+    const estadoWl = estadoWhitelist && estadoWhitelist.estado;
+    const verificado = estadoWl === "verificado";
     req.session.usuario.verificadoDiscord = verificado;
-    req.session.usuario.estadoWhitelist = estadoWhitelist;
+    req.session.usuario.estadoWhitelist = estadoWl;
     await new Promise((resolve) => req.session.save(resolve));
 
     // La plantilla cargando.html decide que escena mostrar con {{ESTADO}}:
@@ -520,7 +526,7 @@ app.get("/cargando", async (req, res) => {
     } else if (verificado) {
       estadoTexto = "verificado_sin_cedula";
       destino = "/crear-cedula.html";
-    } else if (estadoWhitelist === "pendiente") {
+    } else if (estadoWl === "pendiente") {
       estadoTexto = "nada";
       destino = "/whitelist-pendiente.html";
     }
@@ -632,8 +638,9 @@ app.get("/auth/discord/callback", async (req, res) => {
       estaEnServidor,
       whitelistAprobada,
       verificadoDiscord,
-      whitelistPendiente: estadoWhitelist === "pendiente",
-      estadoWhitelist,
+      whitelistPendiente: estadoWhitelist && estadoWhitelist.estado === "pendiente",
+      estadoWhitelist: estadoWhitelist && estadoWhitelist.estado,
+      motivoDenegacion: estadoWhitelist && estadoWhitelist.motivo,
       cedulaRegistrada: Boolean(usuarioRegistrado),
       cedula: usuarioRegistrado,
     };
@@ -821,7 +828,9 @@ app.get("/api/whitelist/status", async (req, res) => {
   if (!exigirSesion(req, res)) return;
   try {
     const discordId = req.session.usuario.id;
-    const estado = await estadoWhitelistResumen(discordId, req.session.usuario.username);
+    const resultado = await estadoWhitelistResumen(discordId, req.session.usuario.username);
+    const estado = resultado && resultado.estado;
+    const motivo = resultado && resultado.motivo;
     const cedula = await buscarUsuarioPorDiscord(discordId);
 
     if (cedula) {
@@ -832,9 +841,12 @@ app.get("/api/whitelist/status", async (req, res) => {
     }
     if (estado === "pendiente") {
       // Ojo: whitelist-pendiente.html recarga CUALQUIER redirect que llegue
-      // aqui. Para pendiente NO se devuelve redirect: la propia página ya
-      // se encarga de seguir consultando hasta que el staff responda.
+      // aqui. Para pendiente NO se devuelve redirect.
       return res.json({ estado: "pendiente", redirect: null });
+    }
+    if (estado === "denegada") {
+      // whitelist.html muestra la superposición con el motivo.
+      return res.json({ estado: "denegada", motivo: motivo || "", redirect: null });
     }
     return res.json({ estado: "no_verificado", redirect: "/whitelist.html" });
   } catch (error) {
