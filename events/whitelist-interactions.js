@@ -359,10 +359,11 @@ async function denegarWhitelist(interaction, solicitudId, staffId, mensajeIdOrig
     return responder(interaction, { content: "Esta solicitud ya fue revisada.", flags: MessageFlags.Ephemeral });
   }
 
-  const miembro = await interaction.guild.members.fetch(solicitanteId);
-  await miembro.roles.remove(ROL_PENDIENTE, "Whitelist denegada");
-
-  await miembro.send(`❌ Tu whitelist de Medellín RP fue denegada.\n**Motivo:** ${motivo}`).catch(() => null);
+  const miembro = await interaction.guild.members.fetch(solicitanteId).catch(() => null);
+  // Al denegar se MANTIENE el rol No Verificado para que pueda volver a intentarlo.
+  if (miembro) {
+    await miembro.send(`❌ Tu whitelist de Medellín RP fue denegada.\n**Motivo:** ${motivo}\n\nPuedes volver a enviarla cuando quieras.`).catch(() => null);
+  }
 
   await responder(interaction, { content: `❌ Whitelist denegada para <@${solicitanteId}>.`, flags: MessageFlags.Ephemeral });
 
