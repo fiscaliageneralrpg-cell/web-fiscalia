@@ -859,25 +859,7 @@
         to { opacity: 1; transform: none; }
       }
 
-      /* ===== Nieve de Navidad (igual que iniciar sesión / dashboard) ===== */
-      #nieve {
-        position: fixed; inset: 0; z-index: 40;
-        pointer-events: none; overflow: hidden;
-      }
-
-      /* Ocultar la nieve mientras haya un modal abierto: evita que los copos
-         se vean dentro de la tarjeta o por encima del fondo oscurecido. */
-      body:has(.modal.open) #nieve { display: none !important; }
-
-      .copo {
-        position: absolute; top: -24px; border-radius: 50%;
-        background: radial-gradient(circle at 30% 30%, #ffffff, #cfe4ff);
-        box-shadow: 0 0 8px rgba(255, 255, 255, 0.8);
-        animation: caerNieve linear infinite;
-      }
-
-      @keyframes caerNieve {
-        0% { transform: translate3d(0, -6vh, 0) rotate(0deg); }
+      
         100% { transform: translate3d(var(--der, 0px), 108vh, 0) rotate(360deg); }
       }
 
@@ -1239,41 +1221,9 @@
       </div>
     </main>
 
-    <div id="nieve" aria-hidden="true"></div>
 
     <script>
-      /* ===== Nieve de Navidad (igual que iniciar sesión) ===== */
-      (function () {
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const contenedor = document.getElementById("nieve");
-        const esMovil = window.innerWidth < 760;
-        const total = esMovil ? 26 : 60;
-        for (let i = 0; i < total; i++) {
-          const copo = document.createElement("span");
-          copo.className = "copo";
-          const tamano = 3 + Math.random() * 7;
-          copo.style.width = tamano + "px";
-          copo.style.height = tamano + "px";
-          copo.style.left = Math.random() * 100 + "%";
-          copo.style.opacity = 0.35 + Math.random() * 0.6;
-          copo.style.setProperty("--der", (Math.random() * 120 - 60) + "px");
-          copo.style.animationDuration = 9 + Math.random() * 14 + "s";
-          copo.style.animationDelay = -Math.random() * 20 + "s";
-          contenedor.appendChild(copo);
-        }
-
-        // Ocultar la nieve cuando se abra cualquier modal (compatibilidad
-        // con navegadores que no soportan :has).
-        const actualizarNieve = () => {
-          const abierto = !!document.querySelector(".modal.open");
-          contenedor.style.display = abierto ? "none" : "";
-        };
-        new MutationObserver(actualizarNieve).observe(document.body, {
-          attributes: true, subtree: true, attributeFilter: ["class"],
-        });
-        actualizarNieve();
-      })();
-
+      
       let usuarios = [];
       let seleccionado = null;
       let registroActivo = "notas";
