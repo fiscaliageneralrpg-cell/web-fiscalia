@@ -473,6 +473,7 @@ module.exports = {
   sincronizarRolesMiembro,
 
   async execute(interaction) {
+    console.log("[WHITELIST] Interacción recibida:", interaction.customId || interaction.commandName || "(sin id)");
     if (yaProcesada(interaction)) return;
     try {
       await manejarInteraccionWhitelist(interaction);
