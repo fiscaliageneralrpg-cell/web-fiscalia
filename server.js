@@ -11,6 +11,7 @@ const discordAcciones = require("./discord-acciones");
 
 const CANAL_PUBLICACION_ENCUESTAS = process.env.CANAL_PUBLICACION_ENCUESTAS || "1507918744645668975";
 const CANAL_LOG_TWITTER = process.env.CANAL_LOG_TWITTER || "1539432339413799042";
+const CANAL_LOGS = process.env.CANAL_LOGS || "1576771860454965428";
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -2653,6 +2654,16 @@ app.post("/api/fundacion", async (req, res) => {
       datos = accion === "add_money"
         ? await raw.addMoney(body.discordId, body.tipoDinero, monto)
         : await raw.removeMoney(body.discordId, body.tipoDinero, monto);
+      // Log en el canal de administración.
+      try {
+        await enviarEmbedDiscord(CANAL_LOGS, {
+          title: accion === "add_money" ? "💰 DINERO AGREGADO" : "💸 DINERO RETIRADO",
+          description: `**Administrador:** <@${adminId}>\n**Ciudadano:** <@${body.discordId}>\n**Monto:** ${Number(monto).toLocaleString("es-CO")}\n**Tipo:** ${body.tipoDinero === "banco" ? "Banco (Nequi)" : "Billetera"}`,
+          color: accion === "add_money" ? 0x2fbf86 : 0xe5484d,
+          footer: { text: "Medellín RP • Fundación" },
+          timestamp: new Date().toISOString(),
+        });
+      } catch (e) { console.error("[LOG FUNDACION]", e.message); }
     } else if (accion === "add_nota") {
       datos = await raw.addNota(body.discordId, String(body.contenido || ""), adminId, adminTag);
     } else if (accion === "add_sancion") {
