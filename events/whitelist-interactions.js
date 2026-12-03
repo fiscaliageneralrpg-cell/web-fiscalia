@@ -189,6 +189,14 @@ async function iniciarWhitelistDiscord(interaction) {
     return responder(interaction, { content: `${EMOJI_ACEPTADO} Tu whitelist ya está aprobada.`, flags: MessageFlags.Ephemeral });
   }
 
+  // Solo se puede iniciar la whitelist con el rol No Verificado.
+  if (!interaction.member?.roles.cache.has(ROL_PENDIENTE)) {
+    return responder(interaction, {
+      content: `${EMOJI_DENEGADO} Solo puedes hacer la verificación si tienes el rol <@&${ROL_PENDIENTE}>. Solicítalo al staff e inténtalo de nuevo.`,
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+
   // Confirmar YA, antes de cualquier DM, para evitar 'no respondió a tiempo'.
   await responder(interaction, { content: EMOJI_ESPERA + ' Formulario iniciado. Revisa tus mensajes directos.', flags: MessageFlags.Ephemeral });
 
@@ -300,11 +308,11 @@ async function aceptarWhitelist(interaction, solicitudId, staffId) {
 
   await miembro.send("✅ Tu whitelist de Medellín RP fue aprobada. Ya puedes registrar tu cédula.").catch(() => null);
 
-  await responder(interaction, { content: `✅ Whitelist aprobada para <@${discordId}>.`, flags: MessageFlags.Ephemeral });
+  await responder(interaction, { content: `✅ Whitelist aprobada para <@${solicitanteId}>.`, flags: MessageFlags.Ephemeral });
 
   await actualizarMensajeOriginal(
     interaction,
-    `✅ **Whitelist aprobada** por <@${interaction.user.id}> para <@${discordId}>.`,
+    `✅ **Whitelist aprobada** por <@${interaction.user.id}> para <@${solicitanteId}>.`,
     0x2eaf68,
     "✅ WHITELIST ACEPTADA",
   );
@@ -356,11 +364,11 @@ async function denegarWhitelist(interaction, solicitudId, staffId, mensajeIdOrig
 
   await miembro.send(`❌ Tu whitelist de Medellín RP fue denegada.\n**Motivo:** ${motivo}`).catch(() => null);
 
-  await responder(interaction, { content: `❌ Whitelist denegada para <@${discordId}>.`, flags: MessageFlags.Ephemeral });
+  await responder(interaction, { content: `❌ Whitelist denegada para <@${solicitanteId}>.`, flags: MessageFlags.Ephemeral });
 
   await actualizarMensajeOriginal(
     interaction,
-    `❌ **Whitelist denegada** por <@${interaction.user.id}> para <@${discordId}>.\n**Motivo:** ${motivo}`,
+    `❌ **Whitelist denegada** por <@${interaction.user.id}> para <@${solicitanteId}>.\n**Motivo:** ${motivo}`,
     0xd84a4a,
     "❌ WHITELIST DENEGADA",
   );
