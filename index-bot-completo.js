@@ -33,9 +33,7 @@ const pool = mysql.createPool({
 });
 const dataStore = require("./data-store");
 dataStore.setPool(pool);
-// Parche fs global: todos los comandos que lean data/*.json lo harán desde MySQL
-const mysqlHelper = require("./mysql-helper");
-mysqlHelper.instalarParcheFs();
+const { sincronizarRolesMiembro } = require("./events/whitelist-interactions");
 
 async function probarConexionMySQL() {
   const c = await pool.getConnection();
@@ -43,18 +41,8 @@ async function probarConexionMySQL() {
   finally { c.release(); }
 }
 async function leerJsonBD(nombre, fallback) {
-  try {
-    const [f] = await pool.execute("SELECT contenido FROM bot_data_archivos WHERE archivo = ?", [nombre]);
-    if (!f.length) return fallback;
-    const v = f[0].contenido;
-    if (v === null || v === undefined) return fallback;
-    if (typeof v === "string") { try { return JSON.parse(v); } catch { return fallback; } }
-    return v;
-  } catch (error) {
-    // Si la tabla bot_data_archivos no existe, silenciosamente devolvemos el fallback.
-    // Los comandos principales leen directo de sus tablas (usuarios, saldos, etc.).
-    return fallback;
-  }
+  try { return await dataStore.getAsync(nombre, fallback); }
+  catch { return fallback; }
 }
 async function sincronizarExpedienteConWeb({ discordId, arrestos = [], antecedentes = [], multas = [] }) {
   const c = await pool.getConnection();
@@ -1124,8 +1112,7 @@ function ejecutarEnCola(trabajo) {
 /* ===== SALDOS: FUENTE = TABLA MySQL `saldos` (sin archivos) =====
    `leerSaldo()` devuelve una caché que se carga desde SELECT * FROM saldos.
    `escribirSaldo()` persiste cada fila con INSERT ... ON DUPLICATE KEY UPDATE
-   en la tabla `saldos` y también en bot_data_archivos para que la web vea
-   exactamente lo mismo. */
+   en la tabla `saldos` (fuente real compartida con la web).
 let saldosCache = [];
 
 async function cargarSaldosDesdeMySQL() {
@@ -1168,8 +1155,6 @@ function escribirSaldo(datos) {
         [s.discordId, s.billetera, s.banco, s.numeroTarjeta],
       );
     }
-    // Espejo para la web
-    await dataStore.set("saldo.json", saldosCache);
   })()
     .then(() => console.log(`💰 [SALDOS] ${saldosCache.length} cuenta(s) guardada(s) en tabla saldos.`))
     .catch((error) => console.error("[SALDOS] Error guardando en MySQL:", error.message));
@@ -1349,7 +1334,7 @@ function leerListaDatos(nombre) {
 }
 
 function escribirListaDatos(nombre, datos) {
-  // Actualiza la caché al instante y persiste en bot_data_archivos.
+  // Actualiza la caché al instante y persiste en la tabla real correspondiente.
   return dataStore.set(nombre, datos);
 }
 
@@ -2329,39 +2314,11 @@ client.once(Events.ClientReady, async (c) => {
   await probarConexionMySQL().catch((error) =>
     console.error("[MYSQL] No se pudo conectar al iniciar:", error.message),
   );
-  // data-store y mysql-helper leen de bot_data_archivos. Si la tabla no existe
-  // (porque se eligió no usarla), no debe romper el arranque del bot.
+  // Cargar caché desde las TABLAS REALES (saldos, usuarios, tienda, etc.).
   await dataStore.iniciar().catch((error) =>
-    console.error("[DATA-STORE] No se pudo cargar la caché (tabla bot_data_archivos puede no existir):", error.message),
+    console.error("[DATA-STORE] No se pudo cargar la caché:", error.message),
   );
-  await mysqlHelper.cargarCache().catch((error) =>
-    console.error("[MYSQL-HELPER] No se pudo cargar la caché fs (tabla bot_data_archivos puede no existir):", error.message),
-  );
-  // Vigilar cambios que la web haga en MySQL y reflejarlos en la caché del bot.
-  if (typeof dataStore.iniciarWatcher === "function") {
-    dataStore.iniciarWatcher(3000);
-  } else {
-    console.log("[DATA-STORE] ⚠️ data-store viejo: instalando watcher de emergencia.");
-    setInterval(async () => {
-      try {
-        const [filas] = await pool.execute("SELECT archivo, contenido FROM bot_data_archivos");
-        for (const fila of filas) {
-          const nombre = String(fila.archivo);
-          const remoto = typeof fila.contenido === "string"
-            ? JSON.parse(fila.contenido)
-            : fila.contenido;
-          if (JSON.stringify(remoto) !== JSON.stringify(dataStore.get(nombre, null))) {
-            if (typeof dataStore.setCache === "function") dataStore.setCache(nombre, remoto);
-            else dataStore.set(nombre, remoto);
-            console.log(`[DATA-STORE] 🔄 Cambio remoto aplicado: ${nombre}`);
-          }
-        }
-      } catch (error) {
-        // se reintenta en el próximo ciclo
-      }
-    }, 3000);
-    console.log("[DATA-STORE] 👁️ Watcher de emergencia iniciado (cada 3000 ms).");
-  }
+  dataStore.iniciarWatcher(3000);
   // Seed único: si MySQL no tiene un archivo, lo toma de data/ una sola vez.
   for (const nombre of ARCHIVOS_DATA) await dataStore.sembrarSiFalta(nombre).catch(() => {});
 
@@ -2509,6 +2466,17 @@ if (fs.existsSync(eventsPath)) {
     else client.on(eventName, (...args) => event.execute(...args));
   }
 }
+
+// Cuando se cambian los roles de un miembro (se quita Verificado, se pone No Verificado,
+// etc.), se sincroniza el estado en whitelist_solicitudes para que la web y el bot
+// vean el mismo estado sin depender de que el usuario escriba algo.
+client.on(Events.GuildMemberUpdate, async (antiguo, nuevo) => {
+  try {
+    await sincronizarRolesMiembro(nuevo);
+  } catch (error) {
+    console.error("[WHITELIST] guildMemberUpdate:", error.message);
+  }
+});
 
 client.on(Events.InteractionCreate, async (interaction) => {
   if (typeof registrarVehiculo.handleInteraction === "function") {
