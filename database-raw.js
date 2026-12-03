@@ -20,28 +20,56 @@ function parse(valor, fallback) {
   return valor;
 }
 
+/* Sin bot_data_archivos: cada archivo lógico se mapea a su tabla real. */
+const TABLAS = {
+  "trabajos.json": "trabajos",
+  "tienda.json": "tienda",
+  "items.json": "tienda",
+  "inventario.json": "inventario",
+  "saldo.json": "saldos",
+  "usuarios.json": "usuarios",
+  "vehiculos.json": "vehiculos",
+  "arrestos.json": "expediente_arrestos",
+  "antecedentes.json": "expediente_antecedentes",
+  "multas.json": "expediente_multas",
+  "comportamiento.json": "comportamiento_notas",
+  "alertas.json": "bot_alertas",
+  "encuestas.json": "bot_encuestas",
+  "cooldowns_trabajo.json": "bot_cooldowns_trabajo",
+  "modelos-vehiculos.json": "bot_modelos_vehiculos",
+};
+
 async function leer(archivo, fallback) {
-  const [filas] = await pool.execute(
-    "SELECT contenido FROM bot_data_archivos WHERE archivo = ?",
-    [archivo],
-  );
-  if (!filas.length) return fallback;
-  return parse(filas[0].contenido, fallback);
+  const tabla = TABLAS[archivo];
+  if (!tabla) return fallback;
+  try {
+    const [filas] = await pool.execute(`SELECT * FROM ${tabla}`);
+    if (archivo === "trabajos.json") return filas.map(f => ({
+      rolId: String(f.rol_id), rolNombre: f.rol_nombre,
+      pago: Number(f.pago || 0), tiempo: Number(f.tiempo || 0),
+      unidad: f.unidad || "horas", ultimaEjecucion: f.actualizado_en || null,
+    }));
+    if (archivo === "tienda.json" || archivo === "items.json") return filas.map(f => ({ id: f.producto_id, ...f }));
+    if (archivo === "saldo.json") return filas.map(f => ({ discordId: String(f.discord_id), billetera: Number(f.billetera || 0), banco: Number(f.banco || 0) }));
+    return filas;
+  } catch (e) { console.error("[RAW leer]", archivo, e.message); return fallback; }
 }
 
 async function escribir(archivo, datos) {
-  await pool.execute(
-    `INSERT INTO bot_data_archivos (archivo, contenido, registros)
-     VALUES (?, ?, ?)
-     ON DUPLICATE KEY UPDATE contenido = VALUES(contenido),
-                            registros = VALUES(registros),
-                            actualizado_en = CURRENT_TIMESTAMP`,
-    [
-      archivo,
-      JSON.stringify(datos),
-      Array.isArray(datos) ? datos.length : (datos && typeof datos === "object" ? Object.keys(datos).length : 1),
-    ],
-  );
+  const tabla = TABLAS[archivo];
+  if (!tabla) return;
+  try {
+    if (archivo === "trabajos.json") {
+      for (const t of (Array.isArray(datos) ? datos : [])) {
+        await pool.execute(
+          `INSERT INTO trabajos (rol_id, rol_nombre, pago, tiempo, unidad) VALUES (?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE rol_nombre=VALUES(rol_nombre), pago=VALUES(pago), tiempo=VALUES(tiempo), unidad=VALUES(unidad)`,
+          [String(t.rolId), t.rolNombre || "Trabajo", Number(t.pago || 0), Number(t.tiempo || 0), t.unidad || "horas"],
+        );
+      }
+    }
+    // Las demás tablas se escriben desde sus endpoints específicos.
+  } catch (e) { console.error("[RAW escribir]", archivo, e.message); }
 }
 
 // ============ LECTURAS ============
@@ -370,10 +398,6 @@ async function addTrabajo(datos) {
   const idx = arr.findIndex((t) => String(t?.rolId) === trabajo.rolId);
   if (idx >= 0) arr[idx] = trabajo; else arr.push(trabajo);
   await escribir("trabajos.json", arr);
-  await pool.execute(
-    "INSERT INTO bot_trabajos (rol_id, rol_nombre, pago, tiempo, unidad, ultima_ejecucion, payload) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE rol_nombre=VALUES(rol_nombre), pago=VALUES(pago), tiempo=VALUES(tiempo), unidad=VALUES(unidad), payload=VALUES(payload)",
-    [trabajo.rolId, trabajo.rolNombre, trabajo.pago, trabajo.tiempo, trabajo.unidad, trabajo.ultimaEjecucion, JSON.stringify(trabajo)],
-  );
   return { correcto: true };
 }
 
@@ -409,7 +433,7 @@ async function deleteTrabajo(id) {
   const arr = await leer("trabajos.json", []);
   const nuevo = arr.filter((t) => String(t?.rolId) !== String(id));
   await escribir("trabajos.json", nuevo);
-  await pool.execute("DELETE FROM bot_trabajos WHERE rol_id = ?", [String(id)]);
+  await pool.execute("DELETE FROM trabajos WHERE rol_id = ?", [String(id)]);
   return { correcto: true };
 }
 
