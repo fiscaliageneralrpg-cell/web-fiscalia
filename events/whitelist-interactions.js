@@ -384,7 +384,6 @@ function embedRevisado(mensaje, color, titulo) {
 }
 
 async function manejarInteraccionWhitelist(interaction) {
-  if (yaProcesada(interaction)) return false;
 
   if (interaction.isButton() && interaction.customId === "iniciar_wl") {
     await iniciarWhitelistDiscord(interaction);
