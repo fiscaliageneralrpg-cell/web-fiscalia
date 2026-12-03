@@ -90,6 +90,16 @@ async function responder(interaction, opciones) {
     return false;
   }
 }
+/* Avisar al usuario por DM; si no se puede, escribir en el canal. */
+async function dmFallback(interaction, texto) {
+  const mensaje = texto || 'No pude enviarte el formulario por mensaje directo. Activa tus DMs e inténtalo de nuevo.';
+  try { await interaction.user.send(mensaje); }
+  catch (e) {
+    try { if (interaction.channel) await interaction.channel.send({ content: '<@' + interaction.user.id + '> ' + mensaje }); }
+    catch (e2) { console.error('[WHITELIST] dmFallback:', e2.message); }
+  }
+}
+
 
 /* Una sola fila por usuario: reutiliza la última si ya existe. */
 async function guardarSolicitudWhitelist(discordId, username, respuestas) {
@@ -179,13 +189,16 @@ async function iniciarWhitelistDiscord(interaction) {
     return responder(interaction, { content: `${EMOJI_ACEPTADO} Tu whitelist ya está aprobada.`, flags: MessageFlags.Ephemeral });
   }
 
+  // Confirmar YA, antes de cualquier DM, para evitar 'no respondió a tiempo'.
+  await responder(interaction, { content: EMOJI_ESPERA + ' Formulario iniciado. Revisa tus mensajes directos.', flags: MessageFlags.Ephemeral });
+
   let dm;
   try {
     dm = await interaction.user.createDM();
-  } catch {
-    return responder(interaction, { content: `${EMOJI_DENEGADO} No pude enviarte la whitelist por DM porque tu cuenta no tiene un servidor en común con el bot. Únete al servidor oficial: https://discord.gg/BcHQFm4Pc y vuelve a pulsar el botón del panel.`, flags: MessageFlags.Ephemeral });
+  } catch (e) {
+    await dmFallback(interaction);
+    return false;
   }
-
   const formularioActivo = { cancelado: false, resolverCancelacion: null };
   formulariosActivos.set(interaction.user.id, formularioActivo);
   const respuestas = {};
@@ -199,8 +212,6 @@ async function iniciarWhitelistDiscord(interaction) {
       }
       throw error;
     }
-
-    await responder(interaction, { content: `${EMOJI_ESPERA} Formulario iniciado. Revisa tus mensajes directos de Discord.`, flags: MessageFlags.Ephemeral });
 
     for (let i = 0; i < PREGUNTAS_WHITELIST.length; i += 1) {
       const pregunta = PREGUNTAS_WHITELIST[i];
@@ -236,11 +247,16 @@ async function iniciarWhitelistDiscord(interaction) {
     );
     try {
       await interaction.guild.channels.fetch(CANAL_REVISION).then((canal) => canal.send({ content: `<@&${ROL_STAFF_GESTION}> Nueva whitelist enviada desde Discord.`, embeds: [embed], components: [fila] }));
-      await responder(interaction, { content: `${EMOJI_ACEPTADO} Tu whitelist fue enviada correctamente. El equipo la revisará.`, flags: MessageFlags.Ephemeral });
+      // La interacción ya expiró (pasaron minutos): confirmar SIEMPRE por DM.
+      await dm.send(`${EMOJI_ACEPTADO} Tu whitelist fue enviada correctamente. El equipo la revisará.`).catch(() => {});
+      await responder(interaction, { content: `${EMOJI_ACEPTADO} Tu whitelist fue enviada correctamente. El equipo la revisará.`, flags: MessageFlags.Ephemeral }).catch(() => {});
+      console.log('[WHITELIST] Formulario completado y enviado:', interaction.user.id, 'solicitud', solicitudId);
       formularioActivo.cancelado = true;
       formulariosActivos.delete(interaction.user.id);
     } catch (error) {
-      await responder(interaction, { content: `${EMOJI_DENEGADO} No se pudo enviar la whitelist al canal de revisión. Tu solicitud no quedó pendiente; verifica los permisos del bot e inténtalo otra vez.`, flags: MessageFlags.Ephemeral }).catch(() => null);
+      console.error('[WHITELIST] Error enviando al canal de revisión:', error.message);
+      await dm.send(`${EMOJI_DENEGADO} No se pudo enviar la whitelist al canal de revisión. Inténtalo otra vez.`).catch(() => {});
+      await responder(interaction, { content: `${EMOJI_DENEGADO} No se pudo enviar la whitelist al canal de revisión.`, flags: MessageFlags.Ephemeral }).catch(() => null);
       await pool.execute("DELETE FROM whitelist_solicitudes WHERE id = ? AND estado = 'pendiente'", [solicitudId]).catch(() => null);
       formularioActivo.cancelado = true;
       formulariosActivos.delete(interaction.user.id);
