@@ -3,12 +3,8 @@ const {
   EmbedBuilder,
   MessageFlags,
 } = require("discord.js");
-const fs = require("fs");
-const path = require("path");
 const { pool } = require("../mysql-helper");
 
-const DATA_DIR = path.join(__dirname, "../data");
-const JSON_PATH = path.join(DATA_DIR, "usuarios.json");
 const CANAL_LOGS_ID = "1576771860454965428";
 const EMOJI_ESPERA = "<:8810datetime:1538599244678692934>";
 const EMOJI_ACEPTADO = "<:1507611843198451915:1538596251879219371>";
@@ -17,27 +13,6 @@ const EMOJI_ADMIN = "<a:1334651531206856755:1548832195400040488>";
 const EMOJI_FORMULARIO = "<:1543355584793813002:1549408007610302527>";
 const EMOJI_FORMULARIO_2 = "<:1543355638636220526:1549408009212403763>";
 const NOMBRE_SERVIDOR = "「ME:RP」Medellín RP︱ER:LC";
-
-function leerUsuariosJson() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-
-  if (!fs.existsSync(JSON_PATH)) {
-    return {};
-  }
-
-  try {
-    return JSON.parse(fs.readFileSync(JSON_PATH, "utf8"));
-  } catch (error) {
-    console.error("[REGISTRAR] usuarios.json inválido:", error);
-    return {};
-  }
-}
-
-function guardarUsuariosJson(usuarios) {
-  fs.writeFileSync(JSON_PATH, `${JSON.stringify(usuarios, null, 4)}\n`, "utf8");
-}
 
 async function crearRegistroEnMySQL(datos) {
   const conexion = await pool.getConnection();
