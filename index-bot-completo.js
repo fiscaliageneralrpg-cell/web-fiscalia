@@ -2343,20 +2343,23 @@ client.once(Events.ClientReady, async (c) => {
     }
   }
   const estados = [
+    "el mejor server rp COLOMBIANO",
     "creado por emma062013",
     "bot oficial COL",
-    "el mejor server rp COLOMBIANO",
+    "medellinrp.com",
   ];
   let i = 0;
   if (presenceInterval) clearInterval(presenceInterval);
-  presenceInterval = setInterval(() => {
-    if (!client.isReady()) return;
-    c.user.setPresence({
-      activities: [{ name: estados[i], type: ActivityType.Watching }],
+  const actualizarPresencia = () => {
+    if (!client.isReady() || !client.user) return;
+    client.user.setPresence({
+      activities: [{ name: estados[i], type: ActivityType.Playing }],
       status: "online",
     });
     i = (i + 1) % estados.length;
-  }, 5000);
+  };
+  actualizarPresencia();
+  presenceInterval = setInterval(actualizarPresencia, 15000);
 });
 
 /* ===== LOGS DE SHARDS SIN SPAM =====
