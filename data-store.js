@@ -215,14 +215,22 @@ function instalarParcheFs() {
   const origRead = fs.readFileSync.bind(fs);
   const origWrite = fs.writeFileSync.bind(fs);
   const origRename = fs.renameSync.bind(fs);
+  const origMkdir = fs.mkdirSync.bind(fs);
   const escrituras = new Map(); // ruta temporal -> valor
-  fs.existsSync = (r, ...a) => { const k = clave(r); return k ? cache.has(k) : origExists(r, ...a); };
+  const esRutaData = (r) => /[\\/]data[\\/]/i.test(String(r));
+  fs.existsSync = (r, ...a) => { const k = clave(r); if (k) return true; if (esRutaData(r)) return false; return origExists(r, ...a); };
+  fs.mkdirSync = (r, ...a) => { if (esRutaData(r)) return undefined; return origMkdir(r, ...a); };
   fs.readFileSync = (r, ...a) => {
     const k = clave(r);
-    if (k && cache.has(k)) {
+    if (k) {
+      if (!cache.has(k) && pool) {
+        // Si aún no se cargó, devolver vacío (iniciar() ya la trae de MySQL).
+        cache.set(k, Array.isArray(a[1]) || String(a[0]) !== "utf8" ? [] : {});
+      }
       const txt = JSON.stringify(cache.get(k));
       return String(a[0]) === "utf8" ? txt : Buffer.from(txt, "utf8");
     }
+    if (esRutaData(r)) return String(a[0]) === "utf8" ? "[]" : Buffer.from("[]", "utf8");
     return origRead(r, ...a);
   };
   fs.writeFileSync = (r, d, ...a) => {
