@@ -1087,7 +1087,12 @@ async function responderCiudadanoCompleto(res, ciudadano) {
   const discordId = String(ciudadano.discord_id || "");
   if (!discordId) return res.status(404).json({ error: "La cédula no está vinculada a un Discord." });
   const expediente = await raw.expediente(discordId);
-  return res.json({ correcto: true, origen: "mysql-bot-json", discordId, ciudadano, expediente });
+  const catalogo = await raw.catalogo();
+  return res.json({
+    correcto: true, origen: "mysql-bot-json", discordId, ciudadano, expediente,
+    licencias: expediente.licencias || [],
+    vehiculosCatalogo: catalogo.vehiculosCatalogo || [],
+  });
 }
 
 // Búsqueda única del PDA: acepta número de cédula, placa o nombre.
