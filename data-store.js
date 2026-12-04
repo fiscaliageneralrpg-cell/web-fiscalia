@@ -214,6 +214,8 @@ function instalarParcheFs() {
   const origExists = fs.existsSync.bind(fs);
   const origRead = fs.readFileSync.bind(fs);
   const origWrite = fs.writeFileSync.bind(fs);
+  const origRename = fs.renameSync.bind(fs);
+  const escrituras = new Map(); // ruta temporal -> valor
   fs.existsSync = (r, ...a) => { const k = clave(r); return k ? cache.has(k) : origExists(r, ...a); };
   fs.readFileSync = (r, ...a) => {
     const k = clave(r);
@@ -228,12 +230,25 @@ function instalarParcheFs() {
     if (k) {
       let v = Buffer.isBuffer(d) ? d.toString("utf8") : d;
       try { v = JSON.parse(v); } catch {}
-      set(k, v);
+      if (String(r).endsWith(".tmp")) escrituras.set(String(r), v);
+      else set(k, v);
       return undefined;
     }
     return origWrite(r, d, ...a);
   };
-  console.log("[DATA-STORE] Parche fs instalado (tablas reales).");
+  // Los comandos escriben en .tmp y luego renombran al archivo final.
+  // Ese rename se intercepta para persistir en la tabla real.
+  fs.renameSync = (origen, destino, ...a) => {
+    const k = clave(destino);
+    if (k) {
+      const valor = escrituras.has(String(origen)) ? escrituras.get(String(origen)) : cache.get(k);
+      if (valor !== undefined) set(k, valor);
+      escrituras.delete(String(origen));
+      return undefined;
+    }
+    return origRename(origen, destino, ...a);
+  };
+  console.log("[DATA-STORE] Parche fs instalado (tablas reales, incluye .tmp).");
 }
 
 async function iniciarWatcher() {
