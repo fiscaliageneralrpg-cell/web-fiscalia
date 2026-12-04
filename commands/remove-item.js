@@ -7,7 +7,7 @@ const {
 } = require('discord.js');
 const fs = require('fs');
 const path = require('path');
-const ROL_TIENDA = '1510018366964891829';
+const ROL_TIENDA = '1561032119013351437';
 const CANAL_LOGS_TIENDA = '1576771860454965428';
 const EMOJI_ALERTA = '<a:1507612226654175295:1538595454034509884>';
 const EMOJI_POSITIVO = '<:1507611843198451915:1538596251879219371>';
@@ -29,9 +29,9 @@ module.exports = {
         .addSubcommand(subcommand => subcommand.setName('item').setDescription('Elimina un artículo de la tienda.')),
 
     async execute(interaction) {
-        if (!tienePermiso(interaction)) return interaction.reply({ content: `${EMOJI_ALERTA} No tienes permiso para administrar la tienda.`, flags: MessageFlags.Ephemeral });
+        if (!tienePermiso(interaction)) return interaction.reply({ flags: MessageFlags.Ephemeral, content: `${EMOJI_ALERTA} No tienes permiso para administrar la tienda.`, flags: MessageFlags.Ephemeral });
         const items = leerItems();
-        if (!items.length) return interaction.reply({ embeds: [new EmbedBuilder().setColor(0xf1c40f).setTitle(`${EMOJI_ALERTA} Tienda vacía`).setDescription('No hay artículos para eliminar.')], flags: MessageFlags.Ephemeral });
+        if (!items.length) return interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder().setColor(0xf1c40f).setTitle(`${EMOJI_ALERTA} Tienda vacía`).setDescription('No hay artículos para eliminar.')], flags: MessageFlags.Ephemeral });
 
         const menu = new StringSelectMenuBuilder()
             .setCustomId(`remove_item_${interaction.user.id}`)
@@ -41,8 +41,7 @@ module.exports = {
                 value: String(item.id),
                 description: `${dinero(item.precio)} • Eliminar artículo`.slice(0, 100),
             })));
-        const mensaje = await interaction.reply({
-            embeds: [new EmbedBuilder().setColor(0xe67e22).setTitle(`${EMOJI_ALERTA} Eliminar artículo`).setDescription('Selecciona en el menú el artículo que deseas quitar de la tienda.\n\nLa selección solo estará disponible durante un minuto.')],
+        const mensaje = await interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder().setColor(0xe67e22).setTitle(`${EMOJI_ALERTA} Eliminar artículo`).setDescription('Selecciona en el menú el artículo que deseas quitar de la tienda.\n\nLa selección solo estará disponible durante un minuto.')],
             components: [new ActionRowBuilder().addComponents(menu)],
             flags: MessageFlags.Ephemeral,
             withResponse: true,
