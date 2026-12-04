@@ -196,24 +196,6 @@ module.exports = {
       }
 
       const registro = resultado.registro;
-      const usuarios = leerUsuariosJson();
-
-      // Se conserva temporalmente el JSON para que los comandos antiguos del bot sigan funcionando.
-      usuarios[interaction.user.id] = {
-        discordId: interaction.user.id,
-        nombres: registro.nombres,
-        apellidos: registro.apellidos,
-        nuip: registro.nuip,
-        sexo: registro.sexo,
-        nacionalidad: registro.nacionalidad,
-        lugar_nac: registro.lugar_nac,
-        fecha_nac: registro.fecha_nac,
-        fecha_exp: registro.fecha_exp,
-        lugar_exp: registro.lugar_exp,
-        robloxId: registro.roblox_id,
-        robloxName: registro.roblox_name,
-      };
-      guardarUsuariosJson(usuarios);
 
       const canalLogs = interaction.client.channels.cache.get(CANAL_LOGS_ID);
       if (canalLogs) {
