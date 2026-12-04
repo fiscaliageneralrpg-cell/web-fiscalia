@@ -31,11 +31,7 @@ module.exports = {
     .setName('arresto')
     .setDescription('Registra un arresto con evidencia fotográfica.')
     .addUserOption(o => o.setName('ciudadano').setDescription('Ciudadano arrestado').setRequired(true))
-    .addStringOption(o => {
-      o.setName('delitos').setDescription('Códigos de delitos separados por coma (ej. AC-01, AC-06)').setRequired(true);
-      for (const d of DELITOS) o.addChoices({ name: d, value: d.split(' — ')[0] });
-      return o;
-    })
+    .addStringOption(o => o.setName('delitos').setDescription('Códigos separados por coma (ej. AC-01, AC-06). Ver /codigo-penal').setRequired(true))
     .addAttachmentOption(o => o.setName('foto').setDescription('Evidencia fotográfica del arresto').setRequired(true))
     .addStringOption(o => o.setName('tiempo').setDescription('Tiempo de prisión (ej. 30 min, 2 horas)').setRequired(false)),
 
