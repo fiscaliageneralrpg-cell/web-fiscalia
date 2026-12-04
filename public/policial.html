@@ -704,7 +704,9 @@ function pintar(d){
   filas($("#t-licencia"), lic ? [lic] : [], ["numero","categoria", r => fechaBogota(r.fechaExpedicion),"restricciones"]);
   filas($("#t-vehiculos"), d.vehiculos || c.vehiculos || [], [r => r.nombre || r.modelo, "placa", "color"]);
 
-  const reg = [...(ex.arrestos || []), ...(ex.antecedentes || [])];
+  // Solo antecedentes (fuente única): antes se sumaban arrestos + antecedentes
+  // y el mismo registro aparecía dos veces.
+  const reg = ex.antecedentes || ex.arrestos || [];
   filas($("#t-antecedentes"), reg, [
     r => (r.delitos || []).map(x => x.delito || x.codigo || x).join(", ") || r.motivo || r.titulo || r.contenido,
     r => tiempoPrision(r), r => r.agente || r.oficial, r => fechaBogota(r.fecha)
