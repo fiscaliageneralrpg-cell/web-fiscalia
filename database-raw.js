@@ -212,56 +212,29 @@ async function eliminarVehiculo(discordId, id) {
 
 // --- ARRESTOS (panel policial) ---
 async function registrarArresto({ discordId, delitos, imagenBase64, oficialId, oficial }) {
-  const usuarios = await leer("usuarios.json", {});
-  const ciudadano = usuarios[String(discordId)] || {};
-  const nombreCiudadano = `${ciudadano.nombres || ""} ${ciudadano.apellidos || ""}`.trim() || "Ciudadano";
+  const [filas] = await pool.execute("SELECT nombres, apellidos, nombre, nuip FROM usuarios WHERE discord_id = ? LIMIT 1", [String(discordId)]);
+  const u = filas[0] || {};
+  const nombreCiudadano = [u.nombres, u.apellidos].filter(Boolean).join(" ").trim() || u.nombre || "Ciudadano";
   const fecha = new Date().toISOString();
+  const id = `WEB-AR-${Date.now()}`;
   const registro = {
-    id: `WEB-AR-${Date.now()}`,
-    discordId: String(discordId),
-    nuip: ciudadano.nuip || null,
+    id, discordId: String(discordId), nuip: u.nuip || null,
     ciudadano: nombreCiudadano,
-    delitos: (Array.isArray(delitos) ? delitos : []).map((d) => ({ delito: String(d) })),
-    oficialId: String(oficialId || ""),
-    oficial: oficial || `Oficial ${oficialId || ""}`,
-    fecha,
-    fotoUrl: null,
-    imagenBase64: String(imagenBase64 || ""),
+    delitos: (Array.isArray(delitos) ? delitos : []).map(d => ({ delito: String(d) })),
+    oficialId: String(oficialId || ""), oficial: oficial || `Oficial ${oficialId || ""}`,
+    fecha, fotoUrl: null, imagenBase64: String(imagenBase64 || ""),
     origen: "panel_policial_web",
   };
-
-  // 1) Guardar en el JSON que lee el bot (para que aparezca en Discord/PDA)
-  const arrestos = await leer("arrestos.json", []);
-  const arrA = Array.isArray(arrestos) ? arrestos : Object.values(arrestos || {});
-  arrA.push(registro);
-  await escribir("arrestos.json", arrA);
-
-  // 2) Antecedente equivalente (el bot lo usa para el expediente)
-  const antecedentes = await leer("antecedentes.json", []);
-  const arrAnt = Array.isArray(antecedentes) ? antecedentes : Object.values(antecedentes || {});
-  arrAnt.push({
-    arrestoId: registro.id,
-    discordId: registro.discordId,
-    nuip: registro.nuip,
-    ciudadano: registro.ciudadano,
-    delitos: registro.delitos,
-    fecha: registro.fecha,
-    fotoUrl: null,
-  });
-  await escribir("antecedentes.json", arrAnt);
-
-  // 3) Espejo en tablas MySQL
-  const registroId = `${registro.id}-${fecha}`;
-  const descripcion = registro.delitos.map((d) => d.delito).join(", ");
+  const descripcion = registro.delitos.map(d => d.delito).join(", ");
+  const registroId = id + "-" + fecha;
+  // UNA sola fila por arresto en cada tabla (sin duplicados).
   for (const tabla of ["expediente_arrestos", "expediente_antecedentes"]) {
     await pool.execute(
-      `INSERT INTO ${tabla} (registro_id, discord_id, nuip, ciudadano, descripcion, fecha, estado, payload)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE descripcion=VALUES(descripcion), payload=VALUES(payload)`,
-      [registroId, registro.discordId, registro.nuip, registro.ciudadano, descripcion, new Date(fecha), "activo", JSON.stringify(registro)],
+      `INSERT INTO ${tabla} (registro_id,discord_id,nuip,ciudadano,descripcion,fecha,estado,payload)
+       VALUES (?,?,?,?,?,?,'activo',?)`,
+      [registroId, String(discordId), registro.nuip, nombreCiudadano, descripcion, new Date(fecha), JSON.stringify(registro)],
     );
   }
-
   return { correcto: true, registro };
 }
 
