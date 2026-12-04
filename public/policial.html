@@ -284,6 +284,9 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
         <div class="sec"><h4><svg class="ic"><use href="#i-scale"/></svg>ANTECEDENTES <span class="badge" id="b-ant"></span></h4>
           <table><thead><tr><th>ANTECEDENTES</th><th>TIEMPO</th><th>AGENTE</th><th>FECHA DE REGISTRO</th></tr></thead>
           <tbody id="t-antecedentes"></tbody></table></div>
+        <div class="sec"><h4><svg class="ic"><use href="#i-id"/></svg>LICENCIAS Y CATÁLOGO</h4>
+          <table><thead><tr><th>LICENCIA / VEHÍCULO</th><th>CATEGORÍA</th><th>PRECIO</th></tr></thead>
+          <tbody id="t-catalogo"></tbody></table></div>
         <div class="sec"><h4><svg class="ic"><use href="#i-money"/></svg>MULTAS</h4>
           <table><thead><tr><th>ARTICULOS</th><th>PLACA</th><th>VALOR</th><th>AGENTE</th><th>FECHA DE REGISTRO</th></tr></thead>
           <tbody id="t-multas"></tbody></table></div>
@@ -686,7 +689,7 @@ function limpiar(){
   $("#foto").innerHTML = ic("user"); $("#d-obs").textContent = "—";
   $("#b-ant").textContent = ""; $("#b-ant").className = "badge";
   filas($("#t-licencia"), [], [1,2,3,4]); filas($("#t-vehiculos"), [], [1,2,3]);
-  filas($("#t-antecedentes"), [], [1,2,3,4]); filas($("#t-multas"), [], [1,2,3,4,5]);
+  filas($("#t-antecedentes"), [], [1,2,3,4]); filas($("#t-multas"), [], [1,2,3,4,5]); filas($("#t-catalogo"), [], [1,2,3]);
 }
 limpiar();
 
@@ -714,6 +717,11 @@ function pintar(d){
   b.textContent = reg.length ? reg.length + " registro(s)" : "Limpio";
   b.className = "badge" + (reg.length ? " bad" : "");
   filas($("#t-multas"), ex.multas || d.multas || [], [r => r.articulos || r.articulo, "placa", "valor", r => r.agente || r.oficial, r => fechaBogota(r.fecha)]);
+  const catalogo = [
+    ...((ex.licencias || []).map(l => ({ nombre: l.nombre, categoria: l.categoria, precio: l.precio }))),
+    ...((d.vehiculosCatalogo || []).map(v => ({ nombre: v.modelo, categoria: v.categoria, precio: v.precio }))),
+  ];
+  filas($("#t-catalogo"), catalogo, [r => r.nombre, r => r.categoria, r => `${Number(r.precio || 0).toLocaleString("es-CO")}`]);
 
   const token = ++tokenFoto;
   $("#foto").innerHTML = ic("user");
