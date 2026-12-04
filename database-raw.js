@@ -95,11 +95,18 @@ async function escribir(archivo, datos) {
 // ============ LECTURAS ============
 
 async function catalogo() {
-  const tienda = await leer("tienda.json", []);
-  const inventario = await leer("inventario.json", {});
-  const tiendaArr = Array.isArray(tienda) ? tienda : Object.values(tienda || {});
-  const invArr = Array.isArray(inventario) ? inventario : Object.values(inventario || {});
-  return { tienda: tiendaArr, inventario: invArr };
+  const [tienda, inventario, vehiculos, licencias] = await Promise.all([
+    leer("tienda.json", []),
+    leer("inventario.json", {}),
+    pool.execute("SELECT modelo, categoria, precio, emoji, descripcion FROM catalogo_vehiculos ORDER BY precio ASC").then(r => r[0]).catch(() => []),
+    pool.execute("SELECT id, nombre, categoria, precio, descripcion FROM licencias ORDER BY precio ASC").then(r => r[0]).catch(() => []),
+  ]);
+  return {
+    tienda: Array.isArray(tienda) ? tienda : Object.values(tienda || {}),
+    inventario: inventario,
+    vehiculosCatalogo: vehiculos,
+    licenciasCatalogo: licencias,
+  };
 }
 
 async function comportamiento(discordId) {
@@ -174,7 +181,9 @@ async function expediente(discordId) {
       fotoUrl: p.fotoUrl || null,
     };
   });
+  const [lic] = await pool.execute("SELECT id, nombre, categoria FROM licencias ORDER BY precio ASC").catch(() => [[]]);
   return {
+    licencias: lic[0] || [],
     arrestos: registros,
     antecedentes: registros,
     multas: [],
