@@ -2490,11 +2490,38 @@ client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
   const command = client.commands.get(interaction.commandName);
   if (!command) return;
+
+  // Blindaje contra "Unknown interaction" (10062):
+  //  - Si el comando tarda más de 2.2s, se difiere automáticamente.
+  //  - reply() pasa a editReply() si ya se difirió, sin lanzar error.
+  const autoDefer = setTimeout(() => {
+    if (!interaction.deferred && !interaction.replied) {
+      interaction.deferReply().catch(() => {});
+    }
+  }, 2200);
+
+  const replyOriginal = interaction.reply.bind(interaction);
+  interaction.reply = async (opciones) => {
+    try {
+      if (interaction.deferred || interaction.replied) {
+        const copia = { ...(typeof opciones === "object" ? opciones : { content: String(opciones) }) };
+        delete copia.flags; // editReply no acepta Ephemeral
+        return await interaction.editReply(copia);
+      }
+      return await replyOriginal(opciones);
+    } catch (error) {
+      if (error.code === 10062 || error.code === 40060) return null;
+      throw error;
+    }
+  };
+
   try {
     await command.execute(interaction);
   } catch (error) {
-    console.error(error);
-    if (interaction.deferred || interaction.replied)
+    if (error?.code !== 10062 && error?.code !== 40060) {
+      console.error(`[COMANDO /${interaction.commandName}]`, error);
+    }
+    if (interaction.deferred || interaction.replied) {
       await interaction
         .editReply({
           content: "❌ Error interno al ejecutar el comando.",
@@ -2503,6 +2530,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
           components: [],
         })
         .catch(() => {});
+    } else if (interaction.isRepliable?.()) {
+      await interaction
+        .reply({ content: "❌ Error interno al ejecutar el comando.", flags: 64 })
+        .catch(() => {});
+    }
+  } finally {
+    clearTimeout(autoDefer);
   }
 });
 
