@@ -1219,9 +1219,16 @@ app.post("/api/policial/arresto", async (req, res) => {
       if (publicacion.fotoUrl) {
         resultado.registro.fotoUrl = publicacion.fotoUrl;
         // actualizar fotoUrl en los JSON y tablas
-        const arrestos = await raw.leer("arrestos.json", []);
-        await raw.escribir("arrestos.json", (Array.isArray(arrestos) ? arrestos : []).map((r) => r.id === resultado.registro.id ? { ...r, fotoUrl: publicacion.fotoUrl } : r));
-        await pool.execute("UPDATE expediente_arrestos SET payload = JSON_SET(payload, '$.fotoUrl', ?) WHERE registro_id LIKE ?", [publicacion.fotoUrl, resultado.registro.id + "%"]);
+        // Guardar la URL de la foto en el payload de ya existe (sin JSON_SET).
+        for (const tabla of ["expediente_arrestos", "expediente_antecedentes"]) {
+          const [filas] = await pool.execute(`SELECT registro_id, payload FROM ${tabla} WHERE registro_id LIKE ? LIMIT 1`, [resultado.registro.id + "%"]);
+          if (filas.length) {
+            let payload = {};
+            try { payload = typeof filas[0].payload === "string" ? JSON.parse(filas[0].payload) : (filas[0].payload || {}); } catch { payload = {}; }
+            payload.fotoUrl = publicacion.fotoUrl;
+            await pool.execute(`UPDATE ${tabla} SET payload = ? WHERE registro_id = ?`, [JSON.stringify(payload), filas[0].registro_id]);
+          }
+        }
       }
     } catch (error) {
       console.warn(`[PDA] No se pudo publicar en el canal: ${error.message}`);
