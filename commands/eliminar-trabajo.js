@@ -44,12 +44,12 @@ module.exports = {
 
     async execute(interaction) {
         if (!interaction.member.roles.cache.has(ADMIN_ROLE)) {
-            return interaction.reply({ content: '❌ No posees permisos para dar de baja convenios laborales.', flags: [MessageFlags.Ephemeral] });
+            return interaction.reply({ flags: MessageFlags.Ephemeral, content: '❌ No posees permisos para dar de baja convenios laborales.', flags: [MessageFlags.Ephemeral] });
         }
 
         const trabajos = leerTrabajos();
         if (trabajos.length === 0) {
-            return interaction.reply({ content: '❌ No se detectaron plazas de trabajo activas dentro del registro central.', flags: [MessageFlags.Ephemeral] });
+            return interaction.reply({ flags: MessageFlags.Ephemeral, content: '❌ No se detectaron plazas de trabajo activas dentro del registro central.', flags: [MessageFlags.Ephemeral] });
         }
 
         const selectMenu = new StringSelectMenuBuilder()
@@ -65,8 +65,7 @@ module.exports = {
 
         const row = new ActionRowBuilder().addComponents(selectMenu);
 
-        const response = await interaction.reply({
-            content: '⚠️ **SISTEMA DE GESTIÓN:** Elija el convenio laboral que desea revocar permanentemente de la base de datos:',
+        const response = await interaction.reply({ flags: MessageFlags.Ephemeral, content: '⚠️ **SISTEMA DE GESTIÓN:** Elija el convenio laboral que desea revocar permanentemente de la base de datos:',
             components: [row],
             flags: [MessageFlags.Ephemeral]
         });
