@@ -120,9 +120,7 @@ async function escribirTabla(nombre, datos) {
       return v;
     };
 
-    // Los comandos leen/modifican el archivo completo: se reemplaza la tabla.
-    await pool.execute(`DELETE FROM ${tabla}`);
-
+    // NUNCA borrar la tabla completa: eso destruyó cédulas. Solo upsert por fila.
     let registros = Array.isArray(datos) ? datos : [];
     if (!Array.isArray(datos) && datos && typeof datos === "object") {
       if (nombre === "comportamiento.json") {
@@ -153,12 +151,16 @@ async function escribirTabla(nombre, datos) {
       if (!filas.length) return;
       const [d] = await pool.execute(`SELECT * FROM ${t} LIMIT 0`);
       const cols = (d.fields || []).map((f) => f.name);
+      // Primera columna = llave primaria en nuestras tablas.
+      const pk = cols[0];
       for (const fila of filas) {
         const usadas = cols.filter((c) => fila[c] !== undefined);
         if (!usadas.length) continue;
         const marks = usadas.map(() => "?").join(",");
+        const actualizacion = usadas.filter((c) => c !== pk).map((c) => `${c}=VALUES(${c})`).join(",");
+        const clause = actualizacion ? ` ON DUPLICATE KEY UPDATE ${actualizacion}` : " ON DUPLICATE KEY UPDATE " + pk + "=" + pk;
         await pool.execute(
-          `INSERT INTO ${t} (${usadas.join(",")}) VALUES (${marks})`,
+          `INSERT INTO ${t} (${usadas.join(",")}) VALUES (${marks})${clause}`,
           usadas.map((c) => fila[c]),
         );
       }
