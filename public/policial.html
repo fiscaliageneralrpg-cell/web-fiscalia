@@ -326,6 +326,7 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
             <span id="mic-txt">Mantén presionado para hablar</span>
             <small>La primera vez el navegador pedirá permiso; tu voz se escucha en todo el canal</small>
           </button>
+          <button class="b green" id="btn-mic-toggle" type="button">🎙️ Prender micrófono</button>
           <button class="b red" id="btn-salir" type="button"><svg class="ic"><use href="#i-exit"/></svg>Salir de la radio</button>
         </div>
         <div class="msg" id="mic-estado">Micrófono apagado.</div>
@@ -424,13 +425,21 @@ const DELITOS = [
 $("#delitos").innerHTML = DELITOS.map(d => `<label><input type="checkbox" value="${esc(d)}"> ${esc(d)}</label>`).join("");
 
 /* Navegación */
+let vistaActual = "inicio";
 function ir(v){
+  vistaActual = v;
   document.querySelectorAll(".view").forEach(e => e.classList.remove("on"));
   $("#v-" + v).classList.add("on");
   $("#volver-top").classList.toggle("on", v !== "inicio");
   if (v === "radio") arrancarEncuesta(); else pararEncuesta();
 }
-$("#volver-top").onclick = () => { if (radioActual) salirRadio(); location.href = "/dashboard-user.html"; };
+// Si estamos dentro de una sección (base de datos / radio), Volver regresa al
+// inicio de la PDA. Si ya estamos en el inicio, Volver sale al dashboard.
+$("#volver-top").onclick = () => {
+  if (radioActual) salirRadio();
+  if (vistaActual !== "inicio") { ir("inicio"); return; }
+  location.href = "/dashboard-user.html";
+};
 document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => $("#" + b.dataset.close).classList.remove("open")));
 document.querySelectorAll(".modal").forEach(m => m.addEventListener("click", e => { if (e.target === m) m.classList.remove("open"); }));
 $("#go-db").onclick = () => ir("db");
@@ -1394,6 +1403,12 @@ function micApagar(){
   window.addEventListener("pointerup", micApagar);
   window.addEventListener("pointercancel", micApagar);
   document.addEventListener("visibilitychange", () => { if (document.hidden) micApagar(); });
+  /* Botón alterno: un clic prende, otro apaga (sin mantener presionado). */
+  $("#btn-mic-toggle").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (micOn) micApagar(); else micPrender();
+    $("#btn-mic-toggle").textContent = micOn ? "🔴 Apagar micrófono" : "🎙️ Prender micrófono";
+  });
 })();
 
 /* Politica de autoplay: si el navegador dejo el audio en pausa, cualquier
