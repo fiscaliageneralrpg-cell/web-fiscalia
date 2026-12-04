@@ -19,17 +19,9 @@ const crypto = require("crypto");
 const { pool } = require("../mysql-helper");
 let ROL_BOMBEROS = "";
 let ROLES_POLICIA = [
-  "1561032118975598743", // Policía Nacional de Colombia
-  "1561032118975598744", // COPES
-  "1561032118975598745", // Ejército Nacional
-  "1561032118975598746", // Fiscalía General
-  "1561032118966947904", // INPEC
-  "1561032118966947905", // Cruz Roja
-  "1561032118966947906", // Defensa Civil
-  "1500310263960834200", // legacy
-  "1500310124181323786",
-  "1500310980675244112",
-  "1500310467254423552",
+  "1561032118975598743", // Policía
+  "1561032118975598745", // Ejército
+  "1561032118975598746", // Fiscalía
 ];
 let leerAlertasVigentes = () => [];
 try {
