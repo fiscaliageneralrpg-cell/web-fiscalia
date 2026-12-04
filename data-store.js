@@ -110,18 +110,58 @@ async function escribirTabla(nombre, datos) {
   const tabla = TABLA[nombre];
   if (!tabla || !pool) return;
   try {
-    if (nombre === "saldo.json" || nombre === "saldos.json") {
-      for (const s of (datos || [])) {
+    // Obtener columnas reales de la tabla para mapear camelCase -> snake_case.
+    const [desc] = await pool.execute(`SELECT * FROM ${tabla} LIMIT 0`);
+    const columnas = (desc.fields || []).map((f) => f.name);
+    const snake = (k) => k.replace(/([A-Z])/g, "_$1").toLowerCase();
+    const valor = (v) => {
+      if (v === undefined || v === null) return null;
+      if (typeof v === "object") return JSON.stringify(v);
+      return v;
+    };
+
+    // Los comandos leen/modifican el archivo completo: se reemplaza la tabla.
+    await pool.execute(`DELETE FROM ${tabla}`);
+
+    let registros = Array.isArray(datos) ? datos : [];
+    if (!Array.isArray(datos) && datos && typeof datos === "object") {
+      if (nombre === "comportamiento.json") {
+        const notas = [], sanciones = [];
+        for (const [discordId, reg] of Object.entries(datos)) {
+          for (const n of (reg?.notas || [])) notas.push({ discord_id: discordId, ...n, payload: n });
+          for (const sn of (reg?.sanciones || [])) sanciones.push({ discord_id: discordId, ...sn, payload: sn });
+        }
+        await escribirGenerica("comportamiento_notas", notas);
+        await escribirGenerica("comportamiento_sanciones", sanciones);
+        return;
+      }
+      if (nombre === "encuestas.json") registros = datos.encuestas || [];
+      else registros = Object.entries(datos).map(([k, v]) => ({ ...(v && typeof v === "object" ? v : {}), discord_id: k }));
+    }
+
+    await escribirGenerica(tabla, registros.map((r) => {
+      const out = {};
+      for (const [k, v] of Object.entries(r || {})) {
+        const col = k.includes("_") ? k : snake(k);
+        if (columnas.includes(col)) out[col] = valor(v);
+      }
+      if (columnas.includes("payload") && !out.payload) out.payload = JSON.stringify(r);
+      return out;
+    }));
+
+    async function escribirGenerica(t, filas) {
+      if (!filas.length) return;
+      const [d] = await pool.execute(`SELECT * FROM ${t} LIMIT 0`);
+      const cols = (d.fields || []).map((f) => f.name);
+      for (const fila of filas) {
+        const usadas = cols.filter((c) => fila[c] !== undefined);
+        if (!usadas.length) continue;
+        const marks = usadas.map(() => "?").join(",");
         await pool.execute(
-          `INSERT INTO saldos (discord_id, billetera, banco, numero_tarjeta, actualizado_en)
-           VALUES (?, ?, ?, ?, NOW())
-           ON DUPLICATE KEY UPDATE billetera=VALUES(billetera), banco=VALUES(banco), numero_tarjeta=VALUES(numero_tarjeta), actualizado_en=NOW()`,
-          [String(s.discordId), Number(s.billetera || 0), Number(s.banco || 0), s.numeroTarjeta || null],
+          `INSERT INTO ${t} (${usadas.join(",")}) VALUES (${marks})`,
+          usadas.map((c) => fila[c]),
         );
       }
-    } else {
-      // Para el resto de tablas, la sincronización ya la hacen las funciones
-      // sincronizar* del index.js. Aquí solo se actualiza la caché.
     }
   } catch (e) {
     console.error(`[DATA-STORE] Error guardando ${nombre} (${tabla}):`, e.message);
