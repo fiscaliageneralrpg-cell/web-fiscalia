@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Base de datos PONAL | Medellín RP</title>
+<title>PDA Fuerza Pública | Medellín RP</title>
 <style>
 :root{--bg:#0a0a0a;--panel:rgba(20,20,20,.72);--line:rgba(255,255,255,.10);--text:#fff;--muted:#a1a1a1;--accent:#d4d4d4;--g:#2fbf86;--gd:#0d8f5c;--red:#e5484d;--shadow:0 30px 100px rgba(0,0,0,.6)}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -232,7 +232,7 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
   <div class="logo">
     <img class="logo-img" src="/logo-medellin.png" alt="Logo Policía" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'" />
     <span class="logo-fb"><svg class="ic"><use href="#i-shield"/></svg></span>
-    <span>FUERZA PÚBLICA DE COLOMBIA<small>Medellín RP · ER:LC</small></span>
+    <span>FUERZA PÚBLICA<small>Medellín RP · ER:LC</small></span>
   </div>
   <button class="volver" id="volver-top" type="button"><svg class="ic"><use href="#i-back"/></svg>Volver</button>
 </header>
@@ -252,7 +252,7 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
         <img class="big" alt="" src="/logo-medellin.png" onerror="this.remove()" />
         <span class="chip"><svg class="ic"><use href="#i-check"/></svg>Oficial autorizado</span>
         <h1 id="saludo">Bienvenido oficial</h1>
-        <p>Policía Metropolitana del Valle de Aburrá. Elige una opción del menú para revisar las alertas, comunicarte por radio o consultar ciudadanos y antecedentes.</p>
+        <p>Fuerza Pública de Medellín. Elige una opción del menú para revisar las alertas, comunicarte por radio o consultar ciudadanos y antecedentes.</p>
       </div>
     </div>
   </section>
@@ -260,7 +260,7 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
   <!-- BASE DE DATOS -->
   <section id="v-db" class="view">
     <div class="glass panel">
-      <h2><svg class="ic"><use href="#i-shield"/></svg>Base de datos PONAL</h2>
+      <h2><svg class="ic"><use href="#i-shield"/></svg>PDA Fuerza Pública</h2>
       <form class="search" id="form-busqueda">
         <input id="nuip" autocomplete="off" placeholder="Cédula, placa o nombre del ciudadano" required />
         <button class="btn" type="submit"><svg class="ic"><use href="#i-search"/></svg>Buscar</button>
@@ -305,11 +305,11 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
   <section id="v-radio" class="view">
     <div class="glass panel"><h2><svg class="ic"><use href="#i-radio"/></svg>Radio policial</h2></div>
 
-    <!-- Carpeta con las 10 radios -->
+    <!-- Radio oficial -->
     <div id="carpeta" class="carpeta">
-      <div class="pestania"><svg class="ic"><use href="#i-radio"/></svg>Radio Fuerza Pública de Colombia</div>
+      <div class="pestania"><svg class="ic"><use href="#i-radio"/></svg>Radio Fuerza Pública</div>
       <div class="carpeta-cuerpo">
-        <p><b>10 radios oficiales de Medellín en vivo.</b> Los conectados salen de la base de datos real: quien entra aparece al instante y se desconecta solo si cierra la página. Entra a una para ver los oficiales conectados en vivo, mantener presionado el micrófono para hablar o salir de la radio.</p>
+        <p><b>Radio oficial de la Fuerza Pública.</b> Los conectados salen de la base de datos real: quien entra aparece al instante y se desconecta solo si cierra la página. Entra para ver los oficiales conectados en vivo y usar el micrófono con la tecla M.</p>
         <div class="canales" id="canales"></div>
       </div>
     </div>
@@ -805,16 +805,7 @@ $("#confirmar-arresto").addEventListener("click", async () => {
 
 /* ===================== RADIO ===================== */
 const RADIOS = [
-  { id:1, nombre:"Central 123", desc:"Central de operaciones", icono:"siren" },
-  { id:2, nombre:"Patrullas", desc:"Patrullas comunitarias", icono:"shield" },
-  { id:3, nombre:"Tránsito", desc:"Tránsito y vialidad", icono:"car" },
-  { id:4, nombre:"Motorizada", desc:"Unidad motorizada", icono:"radio" },
-  { id:5, nombre:"CAI Belén", desc:"Comando de zona · Medellín", icono:"pin" },
-  { id:6, nombre:"CAI La Candelaria", desc:"Comando de zona · Medellín", icono:"pin" },
-  { id:7, nombre:"Grupo Homicidios", desc:"Investigaciones", icono:"search" },
-  { id:8, nombre:"Antinarcóticos", desc:"Grupo ANT", icono:"note" },
-  { id:9, nombre:"Cinólogos", desc:"Unidad canina", icono:"users" },
-  { id:10, nombre:"Reserva General", desc:"Reserva táctica", icono:"shield" }
+  { id:1, nombre:"Radio Policía", desc:"Canal oficial de la Fuerza Pública", icono:"radio" }
 ];
 
 let radioActual = null;
