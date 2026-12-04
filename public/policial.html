@@ -1402,7 +1402,11 @@ function micApagar(){
   });
   mic.addEventListener("blur", micApagar);
   /* Seguridad: soltar en cualquier parte de la pantalla apaga el micrófono */
-  window.addEventListener("pointerup", micApagar);
+  window.addEventListener("pointerup", (e) => {
+    // Si el clic fue en el botón toggle, no apagar: ese botón es de presión única.
+    if (e.target && e.target.closest && e.target.closest("#btn-mic-toggle")) return;
+    micApagar();
+  });
   window.addEventListener("pointercancel", micApagar);
   document.addEventListener("visibilitychange", () => { if (document.hidden) micApagar(); });
   /* Botón alterno: un clic prende, otro apaga (sin mantener presionado). */
