@@ -13,7 +13,7 @@ const path = require('path');
 
 const TRABAJOS_PATH = path.join(__dirname, '..', 'data', 'trabajos.json');
 const LOG_CHANNEL_ID = '1576771860454965428';
-const ADMIN_ROLE = '1510018366964891829';
+const ADMIN_ROLE = '1561032119013351437';
 
 const ASSETS = {
     LOGO: 'https://images-ext-1.discordapp.net/external/qCiajdFJYhtqMtSlgNAdxyew_aicx8akS9vNh92Gslk/%3Fq%3Dtbn%3AANd9GcRGNGdbqsun1jR_HaStAiMjCxRHj68WLGTl3-_5574erg%26s%3D10/https/encrypted-tbn0.gstatic.com/images',
@@ -57,7 +57,7 @@ module.exports = {
 
     async execute(interaction) {
         if (!interaction.member.roles.cache.has(ADMIN_ROLE)) {
-            return interaction.reply({ content: '❌ **Acceso Denegado:** No posees las credenciales administrativas necesarias.', flags: [MessageFlags.Ephemeral] });
+            return interaction.reply({ flags: MessageFlags.Ephemeral, content: '❌ **Acceso Denegado:** No posees las credenciales administrativas necesarias.', flags: [MessageFlags.Ephemeral] });
         }
 
         const rol = interaction.options.getRole('rol');
@@ -97,7 +97,7 @@ module.exports = {
             )
             .setTimestamp();
 
-        await interaction.reply({ embeds: [embed] });
+        await interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [embed] });
 
         const logChannel = interaction.guild.channels.cache.get(LOG_CHANNEL_ID);
         if (logChannel) {
