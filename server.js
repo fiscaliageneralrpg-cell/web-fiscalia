@@ -50,10 +50,9 @@ const ROLES_STAFF = new Set([
 const ROL_FUNDACION = "1508156676350673017";
 const ROL_STAFF = "1510018366964891829";
 const ROLES_POLICIA = new Set([
-  "1561032118975598743",
-  "1561032118975598744",
-  "1561032118975598745",
-  "1561032118975598746",
+  "1561032118975598743", // Policía
+  "1561032118975598745", // Ejército
+  "1561032118975598746", // Fiscalía
 ]);
 const EMOJI_ESPERA = "<:8810datetime:1538599244678692934>";
 const EMOJI_ACEPTADO = "<:1507611843198451915:1538596251879219371>";
@@ -1276,7 +1275,7 @@ app.get("/api/policial/alertas", async (req, res) => {
    ERLC API, pack del servidor privado). Opcional:
      ERLC_EQUIPOS_POLICIA="police,sheriff,highway patrol"  (equipos a mostrar)
      ERLC_SERVER_API="https://api.erlc.gg/v2/server"       (solo para pruebas) */
-const EQUIPOS_POLICIA_POR_DEFECTO = ["police", "sheriff", "trooper", "highway patrol", "state trooper"];
+const EQUIPOS_POLICIA_POR_DEFECTO = ["police", "sheriff", "trooper", "highway patrol", "state trooper", "fiscalia", "fiscalía", "ejercito", "ejército", "army", "military"];
 
 function equipoEsPolicia(equipo) {
   const nombre = String(equipo || "").trim().toLowerCase();
