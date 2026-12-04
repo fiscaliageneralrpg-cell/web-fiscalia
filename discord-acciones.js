@@ -57,6 +57,8 @@ async function publicarArresto({ discordId, nombre, nuip, delitos, oficial, ofic
     allowed_mentions: { roles: [process.env.ROL_PING_POLICIA || "1561032118975598743"] },
   };
   if (imagenBase64) {
+    embed.image = { url: "attachment://evidencia-arresto.png" };
+    cuerpo.embeds = [embed];
     cuerpo.attachments = [{ id: 0, filename: "evidencia-arresto.png" }];
     // multipart: se construye abajo
     const t = token();
