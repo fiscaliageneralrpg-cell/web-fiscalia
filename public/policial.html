@@ -326,7 +326,6 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
             <span id="mic-txt">Mantén presionado para hablar</span>
             <small>Pulsa la tecla M para prender/apagar, o mantén presionado este botón</small>
           </button>
-          <button class="b green" id="btn-mic-toggle" type="button">🎙️ Prender micrófono</button>
           <button class="b red" id="btn-salir" type="button"><svg class="ic"><use href="#i-exit"/></svg>Salir de la radio</button>
         </div>
         <div class="msg" id="mic-estado">Micrófono apagado.</div>
@@ -1400,29 +1399,13 @@ function micApagar(){
   mic.addEventListener("keyup", e => {
     if (e.key === " " || e.key === "Enter") { e.preventDefault(); micApagar(); }
   });
-  mic.addEventListener("blur", micApagar);
+  mic.addEventListener("blur", () => { /* no apagar: la tecla M debe seguir activa */ });
   /* Seguridad: soltar en cualquier parte de la pantalla apaga el micrófono */
-  window.addEventListener("pointerup", (e) => {
-    // Si el clic fue en el botón toggle, no apagar: ese botón es de presión única.
-    if (e.target && e.target.closest && e.target.closest("#btn-mic-toggle")) return;
-    micApagar();
-  });
+  window.addEventListener("pointerup", micApagar);
   window.addEventListener("pointercancel", micApagar);
   document.addEventListener("visibilitychange", () => { if (document.hidden) micApagar(); });
-  /* Botón alterno: un clic prende, otro apaga (sin mantener presionado). */
-  $("#btn-mic-toggle").addEventListener("click", (e) => {
-    e.stopPropagation();
-    alternarMic();
-    $("#btn-mic-toggle").textContent = micOn ? "🔴 Apagar micrófono" : "🎙️ Prender micrófono";
-  });
-
-  /* ATAJO DE TECLADO: pulsar M prende el micro, volver a pulsar M lo apaga.
-     Solo actúa dentro de la radio y cuando no se esté escribiendo en un campo. */
-  function alternarMic() {
-    if (micOn) micApagar(); else micPrender();
-    const b = $("#btn-mic-toggle");
-    if (b) b.textContent = micOn ? "🔴 Apagar micrófono" : "🎙️ Prender micrófono";
-  }
+  /* ATAJO: M prende/apaga el micro con un solo toque (modo push-to-toggle). */
+  function alternarMic() { if (micOn) micApagar(); else micPrender(); }
   document.addEventListener("keydown", (e) => {
     if (e.key.toLowerCase() !== "m" || e.repeat) return;
     const t = e.target;
