@@ -33,6 +33,8 @@ const pool = mysql.createPool({
 });
 const dataStore = require("./data-store");
 dataStore.setPool(pool);
+// Todos los comandos que lean/escriban data/*.json pasan a usar las TABLAS REALES.
+dataStore.instalarParcheFs();
 const { sincronizarRolesMiembro } = require("./events/whitelist-interactions");
 
 async function probarConexionMySQL() {
