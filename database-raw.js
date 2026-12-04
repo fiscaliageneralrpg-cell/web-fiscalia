@@ -150,21 +150,35 @@ async function saldo(discordId) {
 
 /** Expediente completo desde los JSON del bot (fuente real). */
 async function expediente(discordId) {
-  const [arrestos, antecedentes, multas] = await Promise.all([
-    leer("arrestos.json", []),
-    leer("antecedentes.json", []),
-    leer("multas.json", []),
-  ]);
-  const filtrar = (arr) => (Array.isArray(arr) ? arr : Object.values(arr || {}))
-    .filter((r) => String(r?.discordId || r?.discord_id) === String(discordId));
-  const a = filtrar(arrestos);
-  const ant = filtrar(antecedentes);
-  const m = filtrar(multas);
+  // Fuente única: expediente_antecedentes. Cada fila tiene el payload completo
+  // con delitos, tiempo, foto, etc. Así no se duplica el mismo arresto al
+  // leer también expediente_arrestos.
+  const [ant] = await pool.execute(
+    "SELECT registro_id, discord_id, nuip, ciudadano, descripcion, fecha, estado, payload FROM expediente_antecedentes WHERE discord_id = ? ORDER BY fecha DESC",
+    [String(discordId)],
+  );
+  const registros = ant.map((f) => {
+    let p = {};
+    try { p = typeof f.payload === "string" ? JSON.parse(f.payload) : (f.payload || {}); } catch { p = {}; }
+    return {
+      ...p,
+      id: p.id || f.registro_id,
+      registroId: f.registro_id,
+      discordId: String(f.discord_id),
+      nuip: f.nuip,
+      ciudadano: f.ciudadano,
+      descripcion: f.descripcion,
+      fecha: f.fecha,
+      estado: f.estado,
+      delitos: p.delitos || (f.descripcion ? f.descripcion.split(", ").map(d => ({ delito: d })) : []),
+      fotoUrl: p.fotoUrl || null,
+    };
+  });
   return {
-    arrestos: a,
-    antecedentes: ant,
-    multas: m,
-    conteos: { arrestos: a.length, antecedentes: ant.length, multas: m.length, ordenes: 0 },
+    arrestos: registros,
+    antecedentes: registros,
+    multas: [],
+    conteos: { arrestos: registros.length, antecedentes: registros.length, multas: 0, ordenes: 0 },
   };
 }
 
