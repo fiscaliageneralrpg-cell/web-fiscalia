@@ -6,8 +6,8 @@ const {
 const fs = require('fs');
 const path = require('path');
 
-const ROL_TIENDA = '1510018366964891829';
-const CANAL_LOGS_TIENDA = '1576771860454965428';
+const ROL_TIENDA = '1561032119013351437';
+const CANAL_LOGS_TIENDA = '1576771860454965428'
 const EMOJI_NEQUI = '<:images:1538254836758220861>';
 const EMOJI_ALERTA = '<a:1507612226654175295:1538595454034509884>';
 const EMOJI_POSITIVO = '<:1507611843198451915:1538596251879219371>';
@@ -113,8 +113,7 @@ module.exports = {
 
     async execute(interaction) {
         if (!tienePermiso(interaction)) {
-            return interaction.reply({
-                embeds: [new EmbedBuilder()
+            return interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder()
                     .setColor(0xe74c3c)
                     .setTitle(`${EMOJI_ALERTA} Acceso denegado`)
                     .setDescription('No tienes el rol autorizado para administrar la tienda.')
@@ -132,8 +131,7 @@ module.exports = {
         const items = leerItems();
 
         if (items.some(item => normalizarNombre(item.nombre) === normalizarNombre(nombre))) {
-            return interaction.reply({
-                embeds: [new EmbedBuilder()
+            return interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder()
                     .setColor(0xe74c3c)
                     .setTitle(`${EMOJI_ALERTA} Artículo duplicado`)
                     .setDescription(`Ya existe un artículo llamado **${nombre}** en la tienda.`)],
@@ -176,6 +174,6 @@ module.exports = {
             tipoInfo.color,
         ));
 
-        return interaction.reply({ embeds: [embed] });
+        return interaction.reply({ flags: MessageFlags.Ephemeral, embeds: [embed] });
     },
 };
