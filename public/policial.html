@@ -324,7 +324,7 @@ footer{padding:18px 20px 26px;text-align:center;font-size:11px;line-height:1.7;c
           <button class="mic-btn" id="btn-mic" type="button">
             <svg class="ic"><use href="#i-mic"/></svg>
             <span id="mic-txt">Mantén presionado para hablar</span>
-            <small>La primera vez el navegador pedirá permiso; tu voz se escucha en todo el canal</small>
+            <small>Pulsa la tecla M para prender/apagar, o mantén presionado este botón</small>
           </button>
           <button class="b green" id="btn-mic-toggle" type="button">🎙️ Prender micrófono</button>
           <button class="b red" id="btn-salir" type="button"><svg class="ic"><use href="#i-exit"/></svg>Salir de la radio</button>
@@ -1412,8 +1412,24 @@ function micApagar(){
   /* Botón alterno: un clic prende, otro apaga (sin mantener presionado). */
   $("#btn-mic-toggle").addEventListener("click", (e) => {
     e.stopPropagation();
-    if (micOn) micApagar(); else micPrender();
+    alternarMic();
     $("#btn-mic-toggle").textContent = micOn ? "🔴 Apagar micrófono" : "🎙️ Prender micrófono";
+  });
+
+  /* ATAJO DE TECLADO: pulsar M prende el micro, volver a pulsar M lo apaga.
+     Solo actúa dentro de la radio y cuando no se esté escribiendo en un campo. */
+  function alternarMic() {
+    if (micOn) micApagar(); else micPrender();
+    const b = $("#btn-mic-toggle");
+    if (b) b.textContent = micOn ? "🔴 Apagar micrófono" : "🎙️ Prender micrófono";
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() !== "m" || e.repeat) return;
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+    if (!radioActual || vistaActual !== "radio") return;
+    e.preventDefault();
+    alternarMic();
   });
 })();
 
