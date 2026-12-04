@@ -51,6 +51,26 @@ async function leer(archivo, fallback) {
     }));
     if (archivo === "tienda.json" || archivo === "items.json") return filas.map(f => ({ id: f.producto_id, ...f }));
     if (archivo === "saldo.json") return filas.map(f => ({ discordId: String(f.discord_id), billetera: Number(f.billetera || 0), banco: Number(f.banco || 0) }));
+    if (archivo === "comportamiento.json") {
+      const obj = {};
+      const [filas] = await pool.execute(`SELECT * FROM comportamiento_notas`);
+      for (const f of filas) {
+        const id = String(f.discord_id);
+        (obj[id] = obj[id] || { notas: [], sanciones: [] }).notas.push({
+          contenido: f.contenido, autorId: f.autor_id, autorTag: f.autor_tag,
+          fecha: f.fecha, id: f.id,
+        });
+      }
+      const [san] = await pool.execute(`SELECT * FROM comportamiento_sanciones`);
+      for (const f of san) {
+        const id = String(f.discord_id);
+        (obj[id] = obj[id] || { notas: [], sanciones: [] }).sanciones.push({
+          motivo: f.motivo, autorId: f.autor_id, autorTag: f.autor_tag,
+          fecha: f.fecha, id: f.id,
+        });
+      }
+      return obj;
+    }
     return filas;
   } catch (e) { console.error("[RAW leer]", archivo, e.message); return fallback; }
 }
