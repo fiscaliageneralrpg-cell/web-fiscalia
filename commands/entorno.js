@@ -19,10 +19,13 @@ const ERLC_API = 'https://api.erlc.gg/v2/server';
 const MAP_BASE = 'https://erlc-tools.com';
 const MAP_PX = 29700;
 const CROP = 900;
-// z3: tiles de 3960 px, grid 8x8, cobertura amplia (z5 falla en muchas zonas).
-const Z = 3, GRID = 8, TILE = 3960;
+// Mismos tiles que el rastreador de policial.html (erlc-tools summer).
+// Se elige el nivel más detallado donde el tile exista (meta.json present).
+const NIVELES = [5, 4, 3, 2, 1, 0];
+const GRID = { 0:1, 1:2, 2:4, 3:8, 4:15, 5:30 };
 
 let cacheMapa = null;
+let cacheMeta = null;
 const cacheTiles = new Map();
 
 async function cargarJSON(url) {
@@ -62,16 +65,49 @@ async function codigoPostalCercano(X, Y) {
     return mejor || 'S/N';
 }
 
-async function cargarTile(x, y) {
-    const clave = `${Z}/${x}_${y}`;
+async function cargarMeta() {
+    if (!cacheMeta) cacheMeta = await cargarJSON(MAP_BASE + '/map-tiles/summer/meta.json');
+    return cacheMeta;
+}
+
+function tileExiste(meta, z, x, y) {
+    const grid = GRID[z];
+    if (x < 0 || y < 0 || x >= grid || y >= grid) return false;
+    const bitmap = meta.present && meta.present[String(z)];
+    if (!bitmap) return true;
+    return bitmap[y * grid + x] === '1';
+}
+
+async function cargarTile(z, x, y) {
+    const clave = z + '/' + x + '_' + y;
     if (cacheTiles.has(clave)) return cacheTiles.get(clave);
-    const url = `${MAP_BASE}/map-tiles/summer/z${Z}/${x}_${y}.webp`;
+    const url = MAP_BASE + '/map-tiles/summer/z' + z + '/' + x + '_' + y + '.webp';
     const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!r.ok) { console.warn('[ENTORNO] Tile no disponible:', url, r.status); return null; }
+    if (!r.ok) return null;
     const img = await loadImage(Buffer.from(await r.arrayBuffer()));
     if (cacheTiles.size > 40) cacheTiles.clear();
     cacheTiles.set(clave, img);
     return img;
+}
+
+/** Elije el nivel más detallado donde todos los tiles del recorte existan. */
+async function elegirNivel(izq, arr) {
+    const meta = await cargarMeta().catch(() => null);
+    for (const z of NIVELES) {
+        const tam = 990 * Math.pow(2, 5 - z);
+        const grid = GRID[z];
+        const x0 = Math.floor(izq / tam), x1 = Math.floor((izq + CROP) / tam);
+        const y0 = Math.floor(arr / tam), y1 = Math.floor((arr + CROP) / tam);
+        let ok = true;
+        for (let ty = y0; ty <= y1 && ok; ty++) {
+            for (let tx = x0; tx <= x1; tx++) {
+                if (!meta || tileExiste(meta, z, tx, ty)) continue;
+                ok = false; break;
+            }
+        }
+        if (ok && x0 >= 0 && y0 >= 0 && x1 < grid && y1 < grid) return { z, tam, grid };
+    }
+    return { z: 0, tam: 990 * 32, grid: 1 };
 }
 
 async function generarMapaEntorno(lx, lz) {
@@ -83,19 +119,20 @@ async function generarMapaEntorno(lx, lz) {
     ctx.fillRect(0, 0, CROP, CROP);
     const izq = Math.max(0, Math.min(MAP_PX - CROP, Math.round(X - CROP / 2)));
     const arr = Math.max(0, Math.min(MAP_PX - CROP, Math.round(Y - CROP / 2)));
-    const x0 = Math.floor(izq / TILE), x1 = Math.floor((izq + CROP) / TILE);
-    const y0 = Math.floor(arr / TILE), y1 = Math.floor((arr + CROP) / TILE);
+    const { z, tam, grid } = await elegirNivel(izq, arr);
+    const x0 = Math.floor(izq / tam), x1 = Math.floor((izq + CROP) / tam);
+    const y0 = Math.floor(arr / tam), y1 = Math.floor((arr + CROP) / tam);
     let dibujados = 0;
     for (let ty = y0; ty <= y1; ty++) {
         for (let tx = x0; tx <= x1; tx++) {
-            if (tx < 0 || ty < 0 || tx >= GRID || ty >= GRID) continue;
-            const img = await cargarTile(tx, ty).catch(() => null);
-            if (!img) continue;
-            ctx.drawImage(img, tx * TILE - izq, ty * TILE - arr, TILE, TILE);
+            if (tx < 0 || ty < 0 || tx >= grid || ty >= grid) continue;
+            const img = await cargarTile(z, tx, ty).catch(() => null);
+            if (!img) { console.warn('[ENTORNO] tile no disponible z' + z, tx, ty); continue; }
+            ctx.drawImage(img, tx * tam - izq, ty * tam - arr, tam, tam);
             dibujados++;
         }
     }
-    console.log(`[ENTORNO] mapa X=${Math.round(X)} Y=${Math.round(Y)} postal=${postal} tiles=${dibujados}`);
+    console.log('[ENTORNO] mapa X=' + Math.round(X) + ' Y=' + Math.round(Y) + ' postal=' + postal + ' z=' + z + ' tiles=' + dibujados);
     const cx = X - izq, cy = Y - arr;
     ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(229,72,77,0.95)'; ctx.fill();
@@ -103,7 +140,7 @@ async function generarMapaEntorno(lx, lz) {
     ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff'; ctx.fill();
     ctx.font = 'bold 26px sans-serif';
-    const texto = `CP ${postal}`;
+    const texto = 'CP ' + postal;
     const w = ctx.measureText(texto).width;
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
     ctx.fillRect(Math.min(CROP - w - 24, Math.max(8, cx + 22)), Math.max(8, cy - 34), w + 16, 34);
