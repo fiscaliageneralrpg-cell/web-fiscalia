@@ -179,15 +179,15 @@ module.exports = {
             .setDescription('Acción reportada, por ejemplo se busca o se avista.')
             .setMaxLength(500)
             .setRequired(true))
-        .addAttachmentOption((option) => option
-            .setName('mapa')
-            .setDescription('Foto del mapa de ER:LC con la ubicación del entorno.')
-            .setRequired(false))
         .addStringOption((option) => option
             .setName('descripcion')
             .setDescription('Detalles del sujeto o de la situación.')
             .setMaxLength(1_000)
-            .setRequired(true)),
+            .setRequired(true))
+        .addAttachmentOption((option) => option
+            .setName('mapa')
+            .setDescription('Foto del mapa de ER:LC con la ubicación del entorno.')
+            .setRequired(false)),
 
     async execute(interaction) {
         // Respuesta inmediata para evitar interacciones expiradas y dobles deferReply().
