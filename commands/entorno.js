@@ -13,8 +13,8 @@ const crypto = require('crypto');
 const { pool } = require('../mysql-helper');
 
 const NOMBRE_SERVIDOR = '「ME:RP」Medellín RP︱ER:LC';
-const CANAL_USO = '1561032121123086447';
-const CANAL_DESTINO = '1539309558441320489';
+const CANAL_USO = '1561032120531419206';
+const CANAL_DESTINO = '1561032121123086447';
 const ERLC_API = 'https://api.erlc.gg/v2/server';
 const MAP_BASE = 'https://erlc-tools.com';
 const MAP_PX = 29700;
@@ -41,7 +41,13 @@ function extraerCoords(jugador) {
 }
 
 function posicionAPIaPx(lx, lz) {
-    return { X: 5.5 * lx + 125.9, Y: 5.5 * lz + 126.9 };
+    // Misma conversión del rastreador de policial.html (erlc-tools.com/map-api).
+    const mundoZ = -5426.232 + 2 * Number(lx || 0);
+    const mundoX = 4641.842 - 2 * Number(lz || 0);
+    return {
+        X: (mundoZ + 5472) * 2.75,
+        Y: 29700 - (mundoX + 6112) * 2.75,
+    };
 }
 
 async function codigoPostalCercano(X, Y) {
