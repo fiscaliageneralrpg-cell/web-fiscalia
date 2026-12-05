@@ -5,166 +5,70 @@ const {
     SeparatorBuilder,
     MediaGalleryBuilder,
     MediaGalleryItemBuilder,
+    AttachmentBuilder,
     MessageFlags,
 } = require('discord.js');
 const crypto = require('crypto');
+const { pool } = require('../mysql-helper');
+const { generarMapaEntorno } = require('../utils/mapa-entorno');
 
 const NOMBRE_SERVIDOR = '「ME:RP」Medellín RP︱ER:LC';
 const CANAL_USO = '1561032121123086447';
 const CANAL_DESTINO = '1539309558441320489';
-const TIEMPO_COMPONENTES = 60_000;
-const SEPARATOR_SPACING_SMALL = 1;
-
-function textoSeguro(valor, valorPredeterminado = 'No especificado') {
-    const texto = String(valor ?? valorPredeterminado).trim();
-    return texto || valorPredeterminado;
-}
+const ERLC_API = 'https://api.erlc.gg/v2/server';
 
 function bloquearMarkdown(valor) {
-    return textoSeguro(valor).replace(/```/g, '``\u200b`');
+    return String(valor ?? 'No especificado').trim().replace(/```/g, '``\u200b`');
 }
 
-function crearEntornoContainer(codigoPostal, categoria, accion, descripcion, reporteId, mapaUrl) {
-    const contenedor = new ContainerBuilder()
+function containerReporte(datos, reporteId) {
+    return new ContainerBuilder()
         .setAccentColor(0x6f42c1)
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(`## 🚨 NUEVO ENTORNO REGISTRADO\n### ${NOMBRE_SERVIDOR}`),
         )
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
-                `> **ID de reporte:** \`${reporteId}\`\n` +
-                `> **Ubicación:** \`${bloquearMarkdown(codigoPostal)}\`\n` +
-                `> **Categoría:** \`${bloquearMarkdown(categoria)}\``,
+                `> **ID:** \`${reporteId}\`\n` +
+                `> **Ciudadano:** \`${bloquearMarkdown(datos.roblox)}\`\n` +
+                `> **Código postal:** \`${bloquearMarkdown(datos.postal)}\`\n` +
+                `> **Categoría:** \`${bloquearMarkdown(datos.categoria)}\`\n` +
+                `> **Equipo ER:LC:** \`${bloquearMarkdown(datos.equipo)}\``,
             ),
         )
-        .addSeparatorComponents(
-            new SeparatorBuilder().setSpacing(SEPARATOR_SPACING_SMALL).setDivider(true),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent('**__ACCIÓN REPORTADA__**'),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`\`\`\`${bloquearMarkdown(accion)}\`\`\``),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent('**__DETALLES DE LA TRANSMISIÓN__**'),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`\`\`\`${bloquearMarkdown(descripcion)}\`\`\``),
-        )
-        .addSeparatorComponents(
-            new SeparatorBuilder().setSpacing(SEPARATOR_SPACING_SMALL).setDivider(true),
+        .addSeparatorComponents(new SeparatorBuilder().setSpacing(1).setDivider(true))
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent('**__ACCIÓN__**'))
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`\`\`\`${bloquearMarkdown(datos.accion)}\`\`\``))
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent('**__DESCRIPCIÓN__**'))
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`\`\`\`${bloquearMarkdown(datos.descripcion)}\`\`\``))
+        .addSeparatorComponents(new SeparatorBuilder().setSpacing(1).setDivider(true))
+        .addMediaGalleryComponents(
+            new MediaGalleryBuilder().addItems(
+                new MediaGalleryItemBuilder()
+                    .setURL('attachment://mapa-entorno.png')
+                    .setDescription('Ubicación del entorno en el mapa de ER:LC'),
+            ),
         )
         .addTextDisplayComponents(
             new TextDisplayBuilder().setContent(
                 `*${NOMBRE_SERVIDOR} • Registro de entorno • <t:${Math.floor(Date.now() / 1000)}:T>*`,
             ),
         );
-
-    if (mapaUrl) {
-        contenedor.addMediaGalleryComponents(
-            new MediaGalleryBuilder().addItems(
-                new MediaGalleryItemBuilder().setURL(mapaUrl).setDescription("Ubicación del entorno en el mapa de ER:LC"),
-            ),
-        );
-    }
-    return contenedor;
 }
 
-function crearConfirmacionContainer(interaction, codigoPostal, categoria, reporteId, footerText) {
+function containerSimple(titulo, texto, color) {
     return new ContainerBuilder()
-        .setAccentColor(0x2ecc71)
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`## ✅ REGISTRO DE ENTORNO EXITOSO\n### ${NOMBRE_SERVIDOR}`),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-                '**El reporte fue enviado correctamente al canal de entorno.**\n' +
-                `> **ID de reporte:** \`${reporteId}\``,
-            ),
-        )
-        .addSeparatorComponents(
-            new SeparatorBuilder().setSpacing(SEPARATOR_SPACING_SMALL).setDivider(true),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-                `👤 **Reportado por:** \`${bloquearMarkdown(interaction.user.tag)}\`\n` +
-                `📍 **Código postal:** \`${bloquearMarkdown(codigoPostal)}\`\n` +
-                `📦 **Categoría:** \`${bloquearMarkdown(categoria)}\``,
-            ),
-        )
-        .addSeparatorComponents(
-            new SeparatorBuilder().setSpacing(SEPARATOR_SPACING_SMALL).setDivider(true),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`*${footerText}*`),
-        );
-}
-
-function crearErrorContainer(mensaje) {
-    return new ContainerBuilder()
-        .setAccentColor(0xe74c3c)
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`## ❌ ${NOMBRE_SERVIDOR}`),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(textoSeguro(mensaje, 'No fue posible completar el registro.')),
-        );
-}
-
-function crearCargaContainer() {
-    return new ContainerBuilder()
-        .setAccentColor(0x5865f2)
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(`## ⏳ ${NOMBRE_SERVIDOR}`),
-        )
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent('Procesando el reporte de entorno...'),
-        );
-}
-
-function esRespuestaInicial(interaction) {
-    return interaction.deferred || interaction.replied;
-}
-
-async function responderInicial(interaction) {
-    const payload = {
-        components: [crearCargaContainer()],
-        content: '',
-        flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
-    };
-
-    if (esRespuestaInicial(interaction)) {
-        return interaction.editReply({
-            components: payload.components,
-            content: payload.content,
-        });
-    }
-
-    return interaction.reply(payload);
-}
-
-async function editarRespuesta(interaction, componentes) {
-    return interaction.editReply({
-        components: [componentes],
-        content: '',
-        flags: MessageFlags.IsComponentsV2,
-    });
+        .setAccentColor(color)
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(`## ${titulo}\n### ${NOMBRE_SERVIDOR}`))
+        .addTextDisplayComponents(new TextDisplayBuilder().setContent(texto));
 }
 
 module.exports = {
     data: new SlashCommandBuilder()
         .setName('entorno')
-        .setDescription('Informa de un evento o situación en el entorno de Medellín RP.')
-        .addStringOption((option) => option
-            .setName('codigo_postal')
-            .setDescription('Código postal de la ubicación, por ejemplo 200.')
-            .setMaxLength(20)
-            .setRequired(true))
-        .addStringOption((option) => option
-            .setName('categoria')
-            .setDescription('Categoría del suceso.')
-            .setRequired(true)
+        .setDescription('Reporta un entorno usando tu ubicación real en ER:LC.')
+        .addStringOption((o) => o
+            .setName('categoria').setDescription('Categoría del suceso.').setRequired(true)
             .addChoices(
                 { name: '🚗 Vehículos', value: 'Vehículos' },
                 { name: '🔫 Armas', value: 'Armas' },
@@ -174,109 +78,86 @@ module.exports = {
                 { name: '📄 Documentos', value: 'Documentos' },
                 { name: '❓ Otros', value: 'Otros' },
             ))
-        .addStringOption((option) => option
-            .setName('accion')
-            .setDescription('Acción reportada, por ejemplo se busca o se avista.')
-            .setMaxLength(500)
-            .setRequired(true))
-        .addStringOption((option) => option
-            .setName('descripcion')
-            .setDescription('Detalles del sujeto o de la situación.')
-            .setMaxLength(1_000)
-            .setRequired(true))
-        .addAttachmentOption((option) => option
-            .setName('mapa')
-            .setDescription('Foto del mapa de ER:LC con la ubicación del entorno (obligatoria).')
-            .setRequired(true)),
+        .addStringOption((o) => o.setName('accion').setDescription('Acción reportada.').setMaxLength(500).setRequired(true))
+        .addStringOption((o) => o.setName('descripcion').setDescription('Detalles de la situación.').setMaxLength(1000).setRequired(true)),
 
     async execute(interaction) {
-        // Respuesta inmediata para evitar interacciones expiradas y dobles deferReply().
-        await responderInicial(interaction).catch((error) => {
-            console.error('[ENTORNO] No se pudo responder la interacción:', error);
-        });
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral }).catch(() => {});
+        const fallar = (t) => interaction.editReply({
+            components: [containerSimple('❌ No se pudo registrar', t, 0xe74c3c)],
+            content: '', flags: MessageFlags.IsComponentsV2,
+        }).catch(() => {});
 
         if (interaction.channelId !== CANAL_USO) {
-            return editarRespuesta(
-                interaction,
-                crearErrorContainer(`Este comando solo puede utilizarse en el canal <#${CANAL_USO}>.`),
-            ).catch(() => {});
-        }
-
-        const codigoPostal = interaction.options.getString('codigo_postal', true);
-        const categoria = interaction.options.getString('categoria', true);
-        const accion = interaction.options.getString('accion', true);
-        const descripcion = interaction.options.getString('descripcion', true);
-        const mapa = interaction.options.getAttachment('mapa', true);
-        const mapaUrl = mapa.url;
-        if (!/^image\//.test(String(mapa.contentType || ''))) {
-            return editarRespuesta(
-                interaction,
-                crearErrorContainer('El archivo del mapa debe ser una imagen (PNG, JPG o WEBP).'),
-            ).catch(() => {});
-        }
-        const reporteId = crypto.randomBytes(4).toString('hex').toUpperCase();
-
-        let canalDestino;
-
-        try {
-            canalDestino = await interaction.client.channels.fetch(CANAL_DESTINO);
-        } catch (error) {
-            console.error('[ENTORNO] No se pudo obtener el canal de destino:', error);
-            return editarRespuesta(
-                interaction,
-                crearErrorContainer(`No pude acceder al canal de destino <#${CANAL_DESTINO}>. Revisa que el ID sea correcto y que el bot tenga acceso.`),
-            ).catch(() => {});
-        }
-
-        if (!canalDestino?.isTextBased() || typeof canalDestino.send !== 'function') {
-            return editarRespuesta(
-                interaction,
-                crearErrorContainer(`El canal <#${CANAL_DESTINO}> no es un canal de texto válido para recibir reportes.`),
-            ).catch(() => {});
+            return fallar(`Este comando solo puede usarse en <#${CANAL_USO}>.`);
         }
 
         try {
-            await canalDestino.send({
-                components: [crearEntornoContainer(codigoPostal, categoria, accion, descripcion, reporteId, mapaUrl)],
+            // 1) Buscar al usuario en la tabla usuarios (MySQL) por su Discord ID.
+            const [filas] = await pool.execute(
+                'SELECT roblox_name, roblox_id, nombre FROM usuarios WHERE discord_id = ? LIMIT 1',
+                [interaction.user.id],
+            );
+            if (!filas.length) return fallar('No tienes una cédula registrada en la base de datos.');
+            const roblox = String(filas[0].roblox_name || '').trim();
+            if (!roblox) return fallar('Tu cédula no tiene un usuario de Roblox registrado.');
+
+            // 2) Consultar la API de ER:LC y encontrar al jugador por Roblox.
+            const clave = String(process.env.ERLC_SERVER_KEY || '').trim();
+            if (!clave) return fallar('Falta ERLC_SERVER_KEY en el servidor.');
+            const r = await fetch(`${ERLC_API}?Players=true`, {
+                headers: { 'server-key': clave, Accept: 'application/json' },
+                signal: AbortSignal.timeout(12000),
+            });
+            const datosApi = await r.json().catch(() => ({}));
+            if (!r.ok) return fallar(`La API de ER:LC respondió ${r.status}.`);
+            const jugadores = Array.isArray(datosApi.Players) ? datosApi.Players : [];
+            const nombreBuscado = roblox.toLowerCase();
+            const jugador = jugadores.find((p) => {
+                const nombre = String((String(p.Player || '').split(':')[0] || '')).trim().toLowerCase();
+                return nombre === nombreBuscado;
+            });
+            if (!jugador) return fallar(`**${roblox}** no está conectado al servidor de ER:LC en este momento.`);
+            if (!jugador.Location) return fallar('El jugador está conectado pero la API no reporta su ubicación.');
+
+            const equipo = String(jugador.Team || 'Civilian');
+
+            // 3) Generar el mapa con el punto y el código postal.
+            const mapa = await generarMapaEntorno(jugador.Location.LocationX, jugador.LocationZ);
+            const reporteId = crypto.randomBytes(4).toString('hex').toUpperCase();
+            const datos = {
+                roblox,
+                postal: mapa.postal,
+                categoria: interaction.options.getString('categoria', true),
+                accion: interaction.options.getString('accion', true),
+                descripcion: interaction.options.getString('descripcion', true),
+                equipo,
+            };
+
+            const archivo = new AttachmentBuilder(mapa.buffer, { name: 'mapa-entorno.png' });
+            const canal = await interaction.client.channels.fetch(CANAL_DESTINO).catch(() => null);
+            if (!canal || !canal.isTextBased?.() || typeof canal.send !== 'function') {
+                return fallar(`No pude acceder al canal de destino <#${CANAL_DESTINO}>.`);
+            }
+            await canal.send({
+                components: [containerReporte(datos, reporteId)],
                 content: '',
+                files: [archivo],
                 flags: MessageFlags.IsComponentsV2,
                 allowedMentions: { parse: [] },
             });
-        } catch (error) {
-            console.error('[ENTORNO] Error al enviar el reporte:', error);
-            return editarRespuesta(
-                interaction,
-                crearErrorContainer('No fue posible enviar el reporte al canal de destino. Revisa los permisos **Ver canal**, **Enviar mensajes** y **Usar componentes externos**.'),
-            ).catch(() => {});
-        }
 
-        const confirmacion = crearConfirmacionContainer(
-            interaction,
-            codigoPostal,
-            categoria,
-            reporteId,
-            `Transmisión completada • ${NOMBRE_SERVIDOR}`,
-        );
-
-        interaction.user.send({
-            components: [crearConfirmacionContainer(
-                interaction,
-                codigoPostal,
-                categoria,
-                reporteId,
-                `Copia de seguridad • ${NOMBRE_SERVIDOR}`,
-            )],
-            content: '',
-            flags: MessageFlags.IsComponentsV2,
-        }).catch(async () => {
-            await interaction.followUp({
-                content: '⚠️ El reporte sí fue enviado al canal de destino, pero no pude enviar la copia a tus mensajes directos. Revisa tu configuración de privacidad.',
-                flags: MessageFlags.Ephemeral,
+            return interaction.editReply({
+                components: [containerSimple(
+                    '✅ ENTORNO REGISTRADO',
+                    `**Ciudadano:** ${roblox}\n**Código postal:** ${mapa.postal}\n**Equipo:** ${equipo}\n**ID:** \`${reporteId}\``,
+                    0x2ecc71,
+                )],
+                content: '', flags: MessageFlags.IsComponentsV2,
             }).catch(() => {});
-        });
-
-        return editarRespuesta(interaction, confirmacion).catch((error) => {
-            console.error('[ENTORNO] No se pudo confirmar la operación:', error);
-        });
+        } catch (error) {
+            console.error('[ENTORNO]', error);
+            return fallar(`Error: ${error.message}`);
+        }
     },
 };
