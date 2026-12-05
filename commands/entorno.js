@@ -186,8 +186,8 @@ module.exports = {
             .setRequired(true))
         .addAttachmentOption((option) => option
             .setName('mapa')
-            .setDescription('Foto del mapa de ER:LC con la ubicación del entorno.')
-            .setRequired(false)),
+            .setDescription('Foto del mapa de ER:LC con la ubicación del entorno (obligatoria).')
+            .setRequired(true)),
 
     async execute(interaction) {
         // Respuesta inmediata para evitar interacciones expiradas y dobles deferReply().
@@ -206,8 +206,14 @@ module.exports = {
         const categoria = interaction.options.getString('categoria', true);
         const accion = interaction.options.getString('accion', true);
         const descripcion = interaction.options.getString('descripcion', true);
-        const mapa = interaction.options.getAttachment('mapa');
-        const mapaUrl = mapa && /^image\//.test(String(mapa.contentType || '')) ? mapa.url : null;
+        const mapa = interaction.options.getAttachment('mapa', true);
+        const mapaUrl = mapa.url;
+        if (!/^image\//.test(String(mapa.contentType || ''))) {
+            return editarRespuesta(
+                interaction,
+                crearErrorContainer('El archivo del mapa debe ser una imagen (PNG, JPG o WEBP).'),
+            ).catch(() => {});
+        }
         const reporteId = crypto.randomBytes(4).toString('hex').toUpperCase();
 
         let canalDestino;
