@@ -83,21 +83,23 @@ async function cargarTile(z, x, y) {
     if (cacheTiles.has(clave)) return cacheTiles.get(clave);
     const url = MAP_BASE + '/map-tiles/summer/z' + z + '/' + x + '_' + y + '.webp';
     const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!r.ok) return null;
-    const img = await loadImage(Buffer.from(await r.arrayBuffer()));
+    if (!r.ok) { console.warn('[ENTORNO] HTTP', r.status, url); return null; }
+    const buf = Buffer.from(await r.arrayBuffer());
+    const img = await loadImage(buf);
     if (cacheTiles.size > 40) cacheTiles.clear();
     cacheTiles.set(clave, img);
     return img;
 }
 
-/** Elije el nivel más detallado donde todos los tiles del recorte existan. */
+/** Busca el mejor nivel: z5 (más detalle) primero, baja hasta z0. */
 async function elegirNivel(izq, arr) {
-    const meta = await cargarMeta().catch(() => null);
+    const meta = await cargarMeta().catch((e) => { console.warn('[ENTORNO] meta:', e.message); return null; });
     for (const z of NIVELES) {
         const tam = 990 * Math.pow(2, 5 - z);
         const grid = GRID[z];
         const x0 = Math.floor(izq / tam), x1 = Math.floor((izq + CROP) / tam);
         const y0 = Math.floor(arr / tam), y1 = Math.floor((arr + CROP) / tam);
+        if (x0 < 0 || y0 < 0 || x1 >= grid || y1 >= grid) continue;
         let ok = true;
         for (let ty = y0; ty <= y1 && ok; ty++) {
             for (let tx = x0; tx <= x1; tx++) {
@@ -105,9 +107,12 @@ async function elegirNivel(izq, arr) {
                 ok = false; break;
             }
         }
-        if (ok && x0 >= 0 && y0 >= 0 && x1 < grid && y1 < grid) return { z, tam, grid };
+        if (ok) {
+            console.log('[ENTORNO] nivel elegido z' + z + ' tilePx=' + tam + ' tiles=' + ((x1-x0+1)*(y1-y0+1)));
+            return { z, tam, grid };
+        }
     }
-    return { z: 0, tam: 990 * 32, grid: 1 };
+    return null;
 }
 
 async function generarMapaEntorno(lx, lz) {
@@ -119,20 +124,22 @@ async function generarMapaEntorno(lx, lz) {
     ctx.fillRect(0, 0, CROP, CROP);
     const izq = Math.max(0, Math.min(MAP_PX - CROP, Math.round(X - CROP / 2)));
     const arr = Math.max(0, Math.min(MAP_PX - CROP, Math.round(Y - CROP / 2)));
-    const { z, tam, grid } = await elegirNivel(izq, arr);
-    const x0 = Math.floor(izq / tam), x1 = Math.floor((izq + CROP) / tam);
-    const y0 = Math.floor(arr / tam), y1 = Math.floor((arr + CROP) / tam);
+    const nivel = await elegirNivel(izq, arr);
     let dibujados = 0;
-    for (let ty = y0; ty <= y1; ty++) {
-        for (let tx = x0; tx <= x1; tx++) {
-            if (tx < 0 || ty < 0 || tx >= grid || ty >= grid) continue;
-            const img = await cargarTile(z, tx, ty).catch(() => null);
-            if (!img) { console.warn('[ENTORNO] tile no disponible z' + z, tx, ty); continue; }
-            ctx.drawImage(img, tx * tam - izq, ty * tam - arr, tam, tam);
-            dibujados++;
+    if (nivel) {
+        const { tam, grid } = nivel;
+        const x0 = Math.floor(izq / tam), x1 = Math.floor((izq + CROP) / tam);
+        const y0 = Math.floor(arr / tam), y1 = Math.floor((arr + CROP) / tam);
+        for (let ty = y0; ty <= y1; ty++) {
+            for (let tx = x0; tx <= x1; tx++) {
+                const img = await cargarTile(nivel.z, tx, ty).catch(() => null);
+                if (!img) continue;
+                ctx.drawImage(img, tx * tam - izq, ty * tam - arr, tam, tam);
+                dibujados++;
+            }
         }
     }
-    console.log('[ENTORNO] mapa X=' + Math.round(X) + ' Y=' + Math.round(Y) + ' postal=' + postal + ' z=' + z + ' tiles=' + dibujados);
+    console.log('[ENTORNO] mapa X=' + Math.round(X) + ' Y=' + Math.round(Y) + ' postal=' + postal + ' tiles=' + dibujados);
     const cx = X - izq, cy = Y - arr;
     ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(229,72,77,0.95)'; ctx.fill();
