@@ -18,9 +18,9 @@ const CANAL_DESTINO = '1539309558441320489';
 const ERLC_API = 'https://api.erlc.gg/v2/server';
 const MAP_BASE = 'https://erlc-tools.com';
 const MAP_PX = 29700;
-const TILE = 990;
-const GRID = 30;
 const CROP = 900;
+// z3: tiles de 3960 px, grid 8x8, cobertura amplia (z5 falla en muchas zonas).
+const Z = 3, GRID = 8, TILE = 3960;
 
 let cacheMapa = null;
 const cacheTiles = new Map();
@@ -31,8 +31,17 @@ async function cargarJSON(url) {
     return r.json();
 }
 
-async function posicionAPIaPx(lx, lz) {
-    return { X: 5.5 * Number(lx) + 125.9, Y: 5.5 * Number(lz) + 126.9 };
+/** Sacar coordenadas de cualquier forma en que vengan en la API. */
+function extraerCoords(jugador) {
+    const loc = jugador.Location || jugador;
+    const lx = Number(loc.LocationX ?? loc.locationX ?? loc.x ?? jugador.LocationX);
+    const lz = Number(loc.LocationZ ?? loc.locationZ ?? loc.z ?? jugador.LocationZ);
+    if (!Number.isFinite(lx) || !Number.isFinite(lz)) return null;
+    return { lx, lz };
+}
+
+function posicionAPIaPx(lx, lz) {
+    return { X: 5.5 * lx + 125.9, Y: 5.5 * lz + 126.9 };
 }
 
 async function codigoPostalCercano(X, Y) {
@@ -47,19 +56,20 @@ async function codigoPostalCercano(X, Y) {
     return mejor || 'S/N';
 }
 
-async function cargarTile(z, x, y) {
-    const clave = `${z}/${x}_${y}`;
+async function cargarTile(x, y) {
+    const clave = `${Z}/${x}_${y}`;
     if (cacheTiles.has(clave)) return cacheTiles.get(clave);
-    const r = await fetch(`${MAP_BASE}/map-tiles/summer/z${z}/${x}_${y}.webp`, { signal: AbortSignal.timeout(10000) });
-    if (!r.ok) return null;
+    const url = `${MAP_BASE}/map-tiles/summer/z${Z}/${x}_${y}.webp`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+    if (!r.ok) { console.warn('[ENTORNO] Tile no disponible:', url, r.status); return null; }
     const img = await loadImage(Buffer.from(await r.arrayBuffer()));
-    if (cacheTiles.size > 120) cacheTiles.clear();
+    if (cacheTiles.size > 40) cacheTiles.clear();
     cacheTiles.set(clave, img);
     return img;
 }
 
 async function generarMapaEntorno(lx, lz) {
-    const { X, Y } = await posicionAPIaPx(lx, lz);
+    const { X, Y } = posicionAPIaPx(lx, lz);
     const postal = await codigoPostalCercano(X, Y);
     const canvas = createCanvas(CROP, CROP);
     const ctx = canvas.getContext('2d');
@@ -69,14 +79,17 @@ async function generarMapaEntorno(lx, lz) {
     const arr = Math.max(0, Math.min(MAP_PX - CROP, Math.round(Y - CROP / 2)));
     const x0 = Math.floor(izq / TILE), x1 = Math.floor((izq + CROP) / TILE);
     const y0 = Math.floor(arr / TILE), y1 = Math.floor((arr + CROP) / TILE);
+    let dibujados = 0;
     for (let ty = y0; ty <= y1; ty++) {
         for (let tx = x0; tx <= x1; tx++) {
             if (tx < 0 || ty < 0 || tx >= GRID || ty >= GRID) continue;
-            const img = await cargarTile(5, tx, ty).catch(() => null);
+            const img = await cargarTile(tx, ty).catch(() => null);
             if (!img) continue;
             ctx.drawImage(img, tx * TILE - izq, ty * TILE - arr, TILE, TILE);
+            dibujados++;
         }
     }
+    console.log(`[ENTORNO] mapa X=${Math.round(X)} Y=${Math.round(Y)} postal=${postal} tiles=${dibujados}`);
     const cx = X - izq, cy = Y - arr;
     ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(229,72,77,0.95)'; ctx.fill();
@@ -165,9 +178,11 @@ module.exports = {
             const buscado = roblox.toLowerCase();
             const jugador = jugadores.find((p) => String(String(p.Player || '').split(':')[0] || '').trim().toLowerCase() === buscado);
             if (!jugador) return fallar(`**${roblox}** no está conectado al servidor de ER:LC.`);
-            if (!jugador.Location) return fallar('El jugador no reporta ubicación en la API.');
+            console.log('[ENTORNO] Location cruda:', JSON.stringify(jugador.Location));
+            const coords = extraerCoords(jugador);
+            if (!coords) return fallar('La API no reporta coordenadas válidas para tu jugador. Revisa la consola.');
 
-            const mapa = await generarMapaEntorno(jugador.Location.LocationX, jugador.LocationZ);
+            const mapa = await generarMapaEntorno(coords.lx, coords.lz);
             const reporteId = crypto.randomBytes(4).toString('hex').toUpperCase();
             const datos = {
                 roblox, postal: mapa.postal,
