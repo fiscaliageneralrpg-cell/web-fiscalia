@@ -501,8 +501,8 @@ function cargarLeaflet(){
 async function crearMapaRastreo(){
   await cargarLeaflet();
   if (RASTREO.mapa){ RASTREO.mapa.invalidateSize(); return; }
-  /* MISMO mapa que /entorno: pirámide summer de erlc-tools, 29700 px.
-     scale(z)=2^(z-5) => 1 px de pantalla en z5 = 1 px de mapa. */
+  /* Pirámide de ER:LC Tools: z0..z5 con tiles de 990 px. scale(z)=2^(z-5)
+     deja 1 px de pantalla = 1 px de mapa en el nivel 5 (2.75 px por stud). */
   const crs = Object.assign({}, L.CRS.Simple, {
     scale: z => Math.pow(2, z - 5),
     zoom: s => Math.log(s) / Math.LN2 + 5,
@@ -510,17 +510,7 @@ async function crearMapaRastreo(){
   RASTREO.mapa = L.map("rastreo-mapa", { crs, minZoom: 0, maxZoom: 5, zoomSnap: 1, attributionControl: false });
   L.tileLayer(TILES_ERLC, { minZoom: 0, maxZoom: 5, tileSize: 990, noWrap: true, keepBuffer: 1 }).addTo(RASTREO.mapa);
   RASTREO.capa = L.layerGroup().addTo(RASTREO.mapa);
-  /* El mapa crece hacia abajo-izquierda en CRS.Simple: centro = (-14850, 14850). */
-  RASTREO.mapa.setView([-14850, 14850], 1);
-}
-
-/* Igual que /entorno: X = 5.5*LocationX + 125.9 ; Y = 5.5*LocationZ + 126.9 */
-function coordsRastreo(jugador){
-  const loc = jugador.Location || jugador;
-  const lx = Number(loc.LocationX ?? loc.locationX ?? loc.x ?? jugador.LocationX);
-  const lz = Number(loc.LocationZ ?? loc.locationZ ?? loc.z ?? jugador.LocationZ);
-  if (!Number.isFinite(lx) || !Number.isFinite(lz)) return null;
-  return { X: 5.5 * lx + 125.9, Y: 5.5 * lz + 126.9 };
+  RASTREO.mapa.setView([-14850, 14850], 1); /* centro del mundo: 29700 px */
 }
 
 function pintarRastreo(d){
@@ -529,12 +519,9 @@ function pintarRastreo(d){
   /* SOLO policia: los civiles (incluida tu propia cuenta si no es oficial) ya no aparecen. */
   const ver = [...(d.policia || [])];
   ver.forEach(p => {
-    const coords = coordsRastreo(p.raw || p);
-    const pxX = coords ? coords.X : p.pxX;
-    const pxY = coords ? coords.Y : p.pxY;
-    if (!Number.isFinite(pxX) || !Number.isFinite(pxY)) return;
+    if (!Number.isFinite(p.pxX) || !Number.isFinite(p.pxY)) return;
     const esYo = Boolean(p.esYo);
-    L.circleMarker([-pxY, pxX], {
+    L.circleMarker([-p.pxY, p.pxX], {
       radius: esYo ? 9 : 7, color: "#0a0a0a", weight: 2,
       fillColor: esYo ? "#ffd166" : "#2fbf86", fillOpacity: .95,
     }).bindPopup(
