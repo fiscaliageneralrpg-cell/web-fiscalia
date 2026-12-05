@@ -1348,7 +1348,6 @@ app.get("/api/policial/rastreo", async (req, res) => {
             calle: loc.StreetName || null,
             postal: loc.PostalCode || null,
             edificio: loc.BuildingNumber || null,
-            raw: { LocationX: loc.LocationX, LocationZ: loc.LocationZ },
             ...mapa,
           };
         })
