@@ -261,6 +261,27 @@ function irAlPanelSiHaySesion(req, res, next) {
 }
 
 app.use(irAlPanelSiHaySesion);
+
+/* Registrar IP por seguridad en cada visita con sesión (una vez por hora por IP).
+   Cubre el caso de que el usuario ya tenga sesión y no pase por el callback. */
+app.use(async (req, res, next) => {
+  if (req.session && req.session.usuario && req.session.usuario.id) {
+    const ip = ipDeLaPeticion(req);
+    const clave = ip + "|" + req.session.usuario.id;
+    if (global.__ipsVistas !== undefined && global.__ipsVistas.has(clave)) return next();
+    if (global.__ipsVistas === undefined) global.__ipsVistas = new Map();
+    global.__ipsVistas.set(clave, Date.now());
+    try {
+      await pool.execute(
+        `INSERT INTO usuario_ips (discord_id, discord_username, ip, user_agent)
+         VALUES (?, ?, ?, ?)`,
+        [String(req.session.usuario.id), req.session.usuario.username || null, ip,
+         String(req.headers?.["user-agent"] || "").slice(0, 500) || null],
+      );
+    } catch (error) { console.error("[IP SEGURIDAD]", error.message); }
+  }
+  next();
+});
 /* public/ es la única raíz de archivos: toda la marca se sirve de ahí
    (logo-medellin.png, fotos, css, js). Así ningún enlace roto queda vivo. */
 app.use(express.static(path.join(__dirname, "public")));
