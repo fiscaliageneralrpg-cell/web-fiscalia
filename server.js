@@ -20,16 +20,59 @@ function ipDeLaPeticion(req) {
   return primera || String(req.headers?.["x-real-ip"] || req.ip || req.socket?.remoteAddress || "desconocida");
 }
 
+/** Dispositivo, navegador y sistema desde el User-Agent. */
+function datosDispositivo(req) {
+  const ua = String(req.headers?.["user-agent"] || "");
+  const esMovil = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(ua);
+  const esTablet = /iPad|Tablet/i.test(ua);
+  let dispositivo = "Computadora";
+  if (/iPad|Tablet/i.test(ua)) dispositivo = "Tablet";
+  else if (esMovil) dispositivo = "Celular";
+  else if (/Windows|Macintosh|Linux/i.test(ua)) dispositivo = "Computadora";
+  let navegador = "Desconocido";
+  if (/Edg\//.test(ua)) navegador = "Edge";
+  else if (/OPR\//.test(ua)) navegador = "Opera";
+  else if (/Firefox\//.test(ua)) navegador = "Firefox";
+  else if (/Chrome\//.test(ua)) navegador = "Chrome";
+  else if (/Safari\//.test(ua)) navegador = "Safari";
+  let sistema = "Desconocido";
+  if (/Windows NT 10/.test(ua)) sistema = "Windows 10/11";
+  else if (/Windows/.test(ua)) sistema = "Windows";
+  else if (/Android/.test(ua)) sistema = "Android";
+  else if (/iPhone|iPad|iPod/.test(ua)) sistema = "iOS";
+  else if (/Macintosh/.test(ua)) sistema = "macOS";
+  else if (/Linux/.test(ua)) sistema = "Linux";
+  return { dispositivo, navegador, sistema, ua };
+}
+
+/** Ubicación aproximada por IP (ip-api.com, sin key; falla silenciosamente). */
+async function ubicacionPorIp(ip) {
+  try {
+    if (!ip || ip === "desconocida" || /^(127\.|10\.|192\.168\.)/.test(ip)) return null;
+    const r = await fetch(
+      `http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,country,regionName,city,isp&lang=es`,
+      { signal: AbortSignal.timeout(4000) },
+    );
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (d.status !== "success") return null;
+    return { pais: d.country || null, ciudad: d.city || null, region: d.regionName || null, isp: d.isp || null };
+  } catch { return null; }
+}
+
 async function registrarIpSeguridad(discordId, username, req) {
   try {
+    const ip = ipDeLaPeticion(req);
+    const disp = datosDispositivo(req);
+    const ubi = await ubicacionPorIp(ip);
     await pool.execute(
-      `INSERT INTO usuario_ips (discord_id, discord_username, ip, user_agent)
-       VALUES (?, ?, ?, ?)`,
+      `INSERT INTO usuario_ips
+         (discord_id, discord_username, ip, user_agent, dispositivo, navegador, sistema, pais, ciudad, region, isp)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        String(discordId),
-        username || null,
-        ipDeLaPeticion(req),
-        String(req.headers?.["user-agent"] || "").slice(0, 500) || null,
+        String(discordId), username || null, ip, disp.ua.slice(0, 500) || null,
+        disp.dispositivo, disp.navegador, disp.sistema,
+        ubi?.pais || null, ubi?.ciudad || null, ubi?.region || null, ubi?.isp || null,
       ],
     );
   } catch (error) {
@@ -268,17 +311,10 @@ app.use(async (req, res, next) => {
   if (req.session && req.session.usuario && req.session.usuario.id) {
     const ip = ipDeLaPeticion(req);
     const clave = ip + "|" + req.session.usuario.id;
-    if (global.__ipsVistas !== undefined && global.__ipsVistas.has(clave)) return next();
-    if (global.__ipsVistas === undefined) global.__ipsVistas = new Map();
+    if (clave && global.__ipsVistas && global.__ipsVistas.has(clave)) return next();
+    if (!global.__ipsVistas) global.__ipsVistas = new Map();
     global.__ipsVistas.set(clave, Date.now());
-    try {
-      await pool.execute(
-        `INSERT INTO usuario_ips (discord_id, discord_username, ip, user_agent)
-         VALUES (?, ?, ?, ?)`,
-        [String(req.session.usuario.id), req.session.usuario.username || null, ip,
-         String(req.headers?.["user-agent"] || "").slice(0, 500) || null],
-      );
-    } catch (error) { console.error("[IP SEGURIDAD]", error.message); }
+    await registrarIpSeguridad(req.session.usuario.id, req.session.usuario.username, req);
   }
   next();
 });
