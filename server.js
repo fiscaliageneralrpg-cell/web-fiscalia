@@ -13,11 +13,35 @@ const CANAL_PUBLICACION_ENCUESTAS = process.env.CANAL_PUBLICACION_ENCUESTAS || "
 const CANAL_LOG_TWITTER = process.env.CANAL_LOG_TWITTER || "1539432339413799042";
 const CANAL_LOGS = process.env.CANAL_LOGS || "1576771860454965428";
 
-/** IP real del visitante (Railway/Cloudflare ponen el IP en X-Forwarded-For). */
+/** IP real del visitante. Cloudflare pone CF-Connecting-IP con la IP del WiFi
+    del usuario; X-Forwarded-For trae [cliente, proxy...]. Nunca usar la IP de
+    Cloudflare/Railway. */
+function esIpPublica(ip) {
+  const s = String(ip || "").trim();
+  if (!s || s === "desconocida") return false;
+  if (/^(10\.|127\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::1$)/.test(s)) return false;
+  // Rangos de Cloudflare (evitar si aparecen como primer valor).
+  if (/^(173\.245\.|104\.1[6-9]\.|104\.2[0-9]\.|104\.30\.|172\.6[4-9]\.|172\.7[0-9]\.|198\.51\.100\.).*/.test(s)) return false;
+  return true;
+}
+
 function ipDeLaPeticion(req) {
-  const cabecera = String(req.headers?.["x-forwarded-for"] || "");
-  const primera = cabecera.split(",")[0]?.trim();
-  return primera || String(req.headers?.["x-real-ip"] || req.ip || req.socket?.remoteAddress || "desconocida");
+  const h = req.headers || {};
+  // 1) Cloudflare: IP original del cliente.
+  const cf = String(h["cf-connecting-ip"] || "").trim();
+  if (esIpPublica(cf)) return cf;
+
+  // 2) X-Real-IP (Nginx / Railway).
+  const real = String(h["x-real-ip"] || "").trim();
+  if (esIpPublica(real)) return real;
+
+  // 3) X-Forwarded-For: primera IP pública de la cadena.
+  const lista = String(h["x-forwarded-for"] || "")
+    .split(",").map((x) => x.trim()).filter(Boolean);
+  for (const ip of lista) if (esIpPublica(ip)) return ip;
+
+  // 4) Fallback: req.ip / socket (puede ser el proxy, pero es lo único que hay).
+  return String(h["x-real-ip"] || req.ip || req.socket?.remoteAddress || "desconocida").trim();
 }
 
 /** Dispositivo, navegador y sistema desde el User-Agent. */
