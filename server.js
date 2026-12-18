@@ -86,6 +86,13 @@ async function ubicacionPorIp(ip) {
 
 async function registrarIpSeguridad(discordId, username, req) {
   try {
+    // Un solo registro por usuario: si ya existe, no insertar de nuevo.
+    const [existentes] = await pool.execute(
+      "SELECT id FROM usuario_ips WHERE discord_id = ? LIMIT 1",
+      [String(discordId)],
+    );
+    if (existentes.length) return;
+
     const ip = ipDeLaPeticion(req);
     const disp = datosDispositivo(req);
     const ubi = await ubicacionPorIp(ip);
