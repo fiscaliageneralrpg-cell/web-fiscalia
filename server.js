@@ -13,6 +13,30 @@ const CANAL_PUBLICACION_ENCUESTAS = process.env.CANAL_PUBLICACION_ENCUESTAS || "
 const CANAL_LOG_TWITTER = process.env.CANAL_LOG_TWITTER || "1539432339413799042";
 const CANAL_LOGS = process.env.CANAL_LOGS || "1576771860454965428";
 
+/** IP real del visitante (Railway/Cloudflare ponen el IP en X-Forwarded-For). */
+function ipDeLaPeticion(req) {
+  const cabecera = String(req.headers?.["x-forwarded-for"] || "");
+  const primera = cabecera.split(",")[0]?.trim();
+  return primera || String(req.headers?.["x-real-ip"] || req.ip || req.socket?.remoteAddress || "desconocida");
+}
+
+async function registrarIpSeguridad(discordId, username, req) {
+  try {
+    await pool.execute(
+      `INSERT INTO usuario_ips (discord_id, discord_username, ip, user_agent)
+       VALUES (?, ?, ?, ?)`,
+      [
+        String(discordId),
+        username || null,
+        ipDeLaPeticion(req),
+        String(req.headers?.["user-agent"] || "").slice(0, 500) || null,
+      ],
+    );
+  } catch (error) {
+    console.error("[IP SEGURIDAD]", error.message);
+  }
+}
+
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 
@@ -646,8 +670,11 @@ app.get("/auth/discord/callback", async (req, res) => {
     };
 
     console.log(
-      `[LOGIN] ${usuario.username} (${usuario.id}) | whitelist=${whitelistAprobada} | verificado=${verificadoDiscord} | cedula=${Boolean(usuarioRegistrado)}`
+      `[LOGIN] ${usuario.username} (${usuario.id}) | whitelist=${whitelistAprobada} | verificado=${verificadoDiscord} | cedula=${Boolean(usuarioRegistrado)} | ip=${ipDeLaPeticion(req)}`
     );
+
+    // Registrar la IP de acceso para seguridad.
+    await registrarIpSeguridad(usuario.id, usuario.username, req);
 
     if (!estaEnServidor) {
       console.log(`[LOGIN] ${usuario.id} no pertenece al servidor ${process.env.DISCORD_GUILD_ID}; acceso rechazado.`);
